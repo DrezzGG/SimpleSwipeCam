@@ -7,8 +7,10 @@ def section(start, end):
     return code[code.index(start):code.index(end, code.index(start))]
 
 assert "TextureDatabaseRuntime::GetTexture(textureName)" in code
-assert 'AttachMobileTexture(g_tvArrow, "TvArrow")' in code
+assert 'AttachMobileTexture(g_tvArrowLeft, "TVArrow_Left")' in code
+assert 'AttachMobileTexture(g_tvArrowRight, "TVArrow_Right")' in code
 assert 'AttachMobileTexture(g_arrowPng, "Arrow.png")' in code
+assert "g_arrowTexturesAttempted" not in code
 assert "RwTextureAddRef(texture)" in code
 assert "HOOK(CTouchInterface__LoadAllTextureDBs" in code
 assert "TextureUtils::LoadPNG" not in code
@@ -21,5 +23,5 @@ assert 'static const char* textures[] = { "TvArrow", "Arrow.png" };' in code
 routing = section("VehicleSwipeWidget GetVehicleSwipeWidget()", "bool IsPlayerInVehicle()")
 assert routing.index("WIDGET_LOOK") < routing.index("WIDGET_SHOOT_LOOK") < routing.index("WIDGET_CAM_TOGGLE")
 assert "IsReleased(swipeWidget.id, &releasePosition, 0)" in code
-assert "BetterCamera, 1.1.2" in code
+assert "BetterCamera, 1.1.3" in code
 print("BetterCamera source regression checks: PASS")
