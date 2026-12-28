@@ -7,6 +7,7 @@
 #include <aml-psdk/game_sa/entity/PlayerPed.h>
 #include <aml-psdk/game_sa/entity/Camera.h>
 #include <aml-psdk/game_sa/other/TextureDatabase.h>
+#include <aml-psdk/game_sa/utils/TextureUtils.h>
 #include <aml-psdk/renderware/RwTexture.h>
 #include "isautils.h"
 #include <chrono>
@@ -52,6 +53,7 @@ namespace
         "; Arrow Appearance\n"
         "Arrow Offset = 30\n"
         "Arrow Size = 55\n"
+        "; Arrow Opacity is a percentage (0-100)\n"
         "Arrow Opacity = 100\n";
 
     void EnsureDefaultConfigFile()
@@ -262,6 +264,7 @@ namespace
     bool g_tvArrowLeftReady = false;
     bool g_tvArrowRightReady = false;
     bool g_arrowPngReady = false;
+    bool g_arrowPngAttempted = false;
     float g_swipeDistance = 60.0f;
     float g_arrowOffset = 30.0f;
     float g_arrowSize = 55.0f;
@@ -310,7 +313,11 @@ namespace
     void OnSwipeDistanceChanged(int, int value, void*) { g_swipeDistance = (float)value; SaveFloatConfig("Swipe Distance", g_swipeDistance); }
     void OnArrowOffsetChanged(int, int value, void*) { g_arrowOffset = (float)value; SaveFloatConfig("Arrow Offset", g_arrowOffset); }
     void OnArrowSizeChanged(int, int value, void*) { g_arrowSize = (float)value; SaveFloatConfig("Arrow Size", g_arrowSize); }
-    void OnArrowOpacityChanged(int, int value, void*) { g_arrowOpacity = value; SaveIntConfig("Arrow Opacity", g_arrowOpacity); }
+    void OnArrowOpacityChanged(int, int value, void*)
+    {
+        g_arrowOpacity = value < 0 ? 0 : (value > 100 ? 100 : value);
+        SaveIntConfig("Arrow Opacity", g_arrowOpacity);
+    }
     void OnArrowTextureChanged(int, int value, void*)
     {
         g_arrowTexture = value == 1 ? 1 : 0;
@@ -330,7 +337,7 @@ namespace
         g_sautils->AddSliderItem(SetType_Mods, "Swipe Distance", (int)g_swipeDistance, 1, 200, OnSwipeDistanceChanged, nullptr, nullptr);
         g_sautils->AddSliderItem(SetType_Mods, "Arrow Offset", (int)g_arrowOffset, 0, 300, OnArrowOffsetChanged, nullptr, nullptr);
         g_sautils->AddSliderItem(SetType_Mods, "Arrow Size", (int)g_arrowSize, 8, 128, OnArrowSizeChanged, nullptr, nullptr);
-        g_sautils->AddSliderItem(SetType_Mods, "Arrow Opacity", g_arrowOpacity, 0, 255, OnArrowOpacityChanged, nullptr, nullptr);
+        g_sautils->AddSliderItem(SetType_Mods, "Arrow Opacity", g_arrowOpacity, 0, 100, OnArrowOpacityChanged, nullptr, nullptr);
     }
 
     // Keep the original 1.1.0 camera input target.
@@ -365,24 +372,30 @@ namespace
     void LoadArrowTextures()
     {
         // GTA SA Mobile names these as two directional textures, not one "TvArrow".
-        // Retry missing entries because the hook may run before every DB is registered.
+        // The mobile database is registered by CTouchInterface::CreateAll().
         const bool oldLeft = g_tvArrowLeftReady;
         const bool oldRight = g_tvArrowRightReady;
-        const bool oldCustom = g_arrowPngReady;
 
         if (!g_tvArrowLeftReady)
             g_tvArrowLeftReady = AttachMobileTexture(g_tvArrowLeft, "TVArrow_Left");
         if (!g_tvArrowRightReady)
             g_tvArrowRightReady = AttachMobileTexture(g_tvArrowRight, "TVArrow_Right");
-        if (!g_arrowPngReady)
+
+        // Arrow.png is a loose PNG in AML's config directory, not a mobile texdb entry.
+        if (!g_arrowPngReady && !g_arrowPngAttempted && aml && aml->GetConfigPath())
         {
-            g_arrowPngReady = AttachMobileTexture(g_arrowPng, "Arrow.png");
-            if (!g_arrowPngReady)
-                g_arrowPngReady = AttachMobileTexture(g_arrowPng, "Arrow");
+            char path[512] = {};
+            std::snprintf(path, sizeof(path), "%s/Arrow.png", aml->GetConfigPath());
+            if (aml->FileExists(path))
+            {
+                g_arrowPngAttempted = true;
+                g_arrowPng.m_pTexture = TextureUtils::LoadPNG(path, "BetterCameraArrow");
+                g_arrowPngReady = g_arrowPng.m_pTexture != nullptr;
+            }
         }
 
-        if (oldLeft != g_tvArrowLeftReady || oldRight != g_tvArrowRightReady || oldCustom != g_arrowPngReady)
-            logger->Info("Mobile texdb arrows: TVArrow_Left=%d TVArrow_Right=%d Arrow.png=%d",
+        if (oldLeft != g_tvArrowLeftReady || oldRight != g_tvArrowRightReady || g_arrowPngReady)
+            logger->Info("Arrow textures: TVArrow_Left=%d TVArrow_Right=%d Arrow.png=%d",
                 g_tvArrowLeftReady ? 1 : 0, g_tvArrowRightReady ? 1 : 0, g_arrowPngReady ? 1 : 0);
     }
 
@@ -586,7 +599,8 @@ DECL_HOOK(void, CTouchInterface__DrawAll, bool enabled)
     const float centerX = (bounds.left + bounds.right) * 0.5f;
     const float halfButtonWidth = (bounds.right - bounds.left) * 0.5f;
     const float gap = g_arrowOffset;
-    const CRGBA arrowColor(255, 255, 255, static_cast<unsigned char>(g_arrowOpacity));
+    const unsigned char arrowAlpha = static_cast<unsigned char>((g_arrowOpacity * 255 + 50) / 100);
+    const CRGBA arrowColor(255, 255, 255, arrowAlpha);
 
     if (showLeftArrow)
     {
@@ -638,7 +652,7 @@ ON_MOD_LOAD()
     if (g_arrowSize < 8.0f) g_arrowSize = 8.0f;
     if (g_arrowSize > 128.0f) g_arrowSize = 128.0f;
     if (g_arrowOpacity < 0) g_arrowOpacity = 0;
-    if (g_arrowOpacity > 255) g_arrowOpacity = 255;
+    if (g_arrowOpacity > 100) g_arrowOpacity = 100;
     if (g_delayHoldMs < 0) g_delayHoldMs = 0;
     if (g_delayHoldMs > 10000) g_delayHoldMs = 10000;
     RegisterSautilsSettings();
