@@ -264,6 +264,8 @@ namespace
     bool g_tvArrowRightReady = false;
     bool g_arrowPngReady = false;
     bool g_arrowPngAttempted = false;
+    bool g_arrowPngMissingLogged = false;
+    bool g_arrowPngLoadFailureLogged = false;
     RwTexture* g_arrowPngTexture = nullptr;
     int g_appliedArrowTexture = -1;
     bool g_arrowTextureFailureLogged = false;
@@ -382,15 +384,32 @@ namespace
         }
 
         // Arrow.png is a loose PNG in AML's config directory, not a texdb entry.
+        // Keep the exact path and each loading stage visible in ginput-diagnosis-style logs.
         if (!g_arrowPngReady && !g_arrowPngAttempted && aml && aml->GetConfigPath())
         {
             char path[512] = {};
             std::snprintf(path, sizeof(path), "%s/Arrow.png", aml->GetConfigPath());
-            if (aml->FileExists(path))
+            const bool fileExists = aml->FileExists(path);
+            if (fileExists)
             {
                 g_arrowPngAttempted = true;
+                logger->Info("Arrow.png found: path=%s; starting PNG decode", path);
                 g_arrowPngTexture = TextureUtils::LoadPNG(path, "BetterCameraArrow");
-                g_arrowPngReady = g_arrowPngTexture != nullptr;
+                g_arrowPngReady = g_arrowPngTexture != nullptr && g_arrowPngTexture->raster != nullptr;
+                logger->Info("Arrow.png decode result: texture=%p raster=%p ready=%d",
+                    g_arrowPngTexture,
+                    g_arrowPngTexture ? g_arrowPngTexture->raster : nullptr,
+                    g_arrowPngReady ? 1 : 0);
+                if (!g_arrowPngReady && !g_arrowPngLoadFailureLogged)
+                {
+                    logger->Print(LogP_Warn, "Arrow.png exists but TextureUtils::LoadPNG failed to create a usable texture");
+                    g_arrowPngLoadFailureLogged = true;
+                }
+            }
+            else if (!g_arrowPngMissingLogged)
+            {
+                logger->Print(LogP_Warn, "Arrow.png not found at AML config path: %s", path);
+                g_arrowPngMissingLogged = true;
             }
         }
 
@@ -411,6 +430,10 @@ namespace
             // Loose PNG textures are created by TextureUtils on the render thread;
             // unlike GInput's texdb keys, attach the returned RwTexture directly.
             g_arrowPng.m_pTexture = g_arrowPngTexture;
+            logger->Info("Arrow sprite attached: spriteTexture=%p loadedTexture=%p raster=%p",
+                g_arrowPng.m_pTexture,
+                g_arrowPngTexture,
+                g_arrowPngTexture ? g_arrowPngTexture->raster : nullptr);
         }
 
         g_appliedArrowTexture = g_arrowTexture;
