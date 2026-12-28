@@ -16,7 +16,7 @@
 #include <cstdlib>
 #include <string>
 
-MYMOD(net.drezz.bettercamera, BetterCamera, 1.1.3, Drezz)
+MYMOD(net.drezz.bettercamera, BetterCamera, 1.1.4, Drezz)
 Config* cfg = nullptr;
 
 BEGIN_DEPLIST()
@@ -333,23 +333,16 @@ namespace
         g_sautils->AddSliderItem(SetType_Mods, "Arrow Opacity", g_arrowOpacity, 0, 255, OnArrowOpacityChanged, nullptr, nullptr);
     }
 
-    // Prefer the native look region; aircraft layouts use it for camera look input.
+    // Keep the original 1.1.0 camera input target.
+    // Do not route swipe input through alternate look widgets used by aircraft layouts.
     struct VehicleSwipeWidget { CWidget* widget; CTouchInterface::WidgetIDs id; };
 
     VehicleSwipeWidget GetVehicleSwipeWidget()
     {
-        const CTouchInterface::WidgetIDs candidates[] = {
-            CTouchInterface::WIDGET_LOOK,
-            CTouchInterface::WIDGET_SHOOT_LOOK,
+        return {
+            CTouchInterface::m_pWidgets[CTouchInterface::WIDGET_CAM_TOGGLE],
             CTouchInterface::WIDGET_CAM_TOGGLE
         };
-        for (const auto id : candidates)
-        {
-            CWidget* widget = CTouchInterface::m_pWidgets[id];
-            if (widget && widget->GetEnabled())
-                return { widget, id };
-        }
-        return { nullptr, CTouchInterface::WIDGET_LOOK };
     }
 
     bool IsPlayerInVehicle()
@@ -653,6 +646,6 @@ ON_MOD_LOAD()
     HOOKSYM(CPad__GetLookLeft, aml->GetLibHandle("libGTASA.so"), "_ZN4CPad11GetLookLeftEb");
     HOOKSYM(CPad__GetLookRight, aml->GetLibHandle("libGTASA.so"), "_ZN4CPad12GetLookRightEb");
 
-    logger->Info("BetterCamera 1.1.3 loaded. VehicleScope=all-native-camera-widget-vehicles Invert=%d ModeSwipe=%d ArrowTexture=%d SAUtils=%d SwipeDistance=%.1f DelayHold=%d ArrowOffset=%.1f ArrowSize=%.1f ArrowOpacity=%d",
+    logger->Info("BetterCamera 1.1.4 loaded. VehicleScope=original-1.1.0-camera-toggle Invert=%d ModeSwipe=%d ArrowTexture=%d SAUtils=%d SwipeDistance=%.1f DelayHold=%d ArrowOffset=%.1f ArrowSize=%.1f ArrowOpacity=%d",
         g_invertSwipeCam ? 1 : 0, g_modeSwipe, g_arrowTexture, g_sautils ? 1 : 0, g_swipeDistance, g_delayHoldMs, g_arrowOffset, g_arrowSize, g_arrowOpacity);
 }
