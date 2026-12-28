@@ -423,10 +423,13 @@ namespace
     }
 }
 
-DECL_HOOK(void, CTouchInterface__LoadAllTextureDBs)
+// CreateAll registers the "mobile" texture database before constructing touch widgets.
+// Load native TVArrow textures only after that registration has completed.
+DECL_HOOK(int, CTouchInterface__CreateAll)
 {
-    CTouchInterface__LoadAllTextureDBs();
+    const int result = CTouchInterface__CreateAll();
     LoadArrowTextures();
+    return result;
 }
 
 // Track the camera widget's initial touch slot and its release event.
@@ -642,7 +645,7 @@ ON_MOD_LOAD()
 
     HOOK(CTouchInterface__Update, CTouchInterface::Update);
     HOOK(CTouchInterface__DrawAll, CTouchInterface::DrawAll);
-    HOOK(CTouchInterface__LoadAllTextureDBs, CTouchInterface::LoadAllTextureDBs);
+    HOOK(CTouchInterface__CreateAll, CTouchInterface::CreateAll);
     HOOKSYM(CPad__GetLookLeft, aml->GetLibHandle("libGTASA.so"), "_ZN4CPad11GetLookLeftEb");
     HOOKSYM(CPad__GetLookRight, aml->GetLibHandle("libGTASA.so"), "_ZN4CPad12GetLookRightEb");
 
