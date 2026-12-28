@@ -89,8 +89,8 @@ jobs:
           body: |
             ## BetterCamera 1.1.5
 
-- Fix arrow opacity percentage mapping so 100 means fully opaque.
-- Load custom Arrow.png through the PNG decoder from the AML config directory.
+            - Fix arrow opacity percentage mapping so 100 means fully opaque.
+            - Load custom Arrow.png through the PNG decoder from the AML config directory.
 
             ### Updates
             - Renamed the plugin from SwipeCam to BetterCamera.
