@@ -264,6 +264,7 @@ namespace
     bool g_tvArrowRightReady = false;
     bool g_arrowPngReady = false;
     bool g_arrowPngAttempted = false;
+    RwTexture* g_arrowPngTexture = nullptr;
     int g_appliedArrowTexture = -1;
     bool g_arrowTextureFailureLogged = false;
     float g_swipeDistance = 60.0f;
@@ -388,12 +389,8 @@ namespace
             if (aml->FileExists(path))
             {
                 g_arrowPngAttempted = true;
-                RwTexture* loaded = TextureUtils::LoadPNG(path, "BetterCameraArrow");
-                if (loaded)
-                {
-                    g_arrowPng.m_pTexture = loaded;
-                    g_arrowPngReady = true;
-                }
+                g_arrowPngTexture = TextureUtils::LoadPNG(path, "BetterCameraArrow");
+                g_arrowPngReady = g_arrowPngTexture != nullptr;
             }
         }
 
@@ -411,8 +408,9 @@ namespace
 
         if (g_arrowTexture == 1 && g_arrowPngReady)
         {
-            g_arrowPng.SetTexture("BetterCameraArrow");
-            g_arrowPngReady = g_arrowPng.m_pTexture != nullptr;
+            // Loose PNG textures are created by TextureUtils on the render thread;
+            // unlike GInput's texdb keys, attach the returned RwTexture directly.
+            g_arrowPng.m_pTexture = g_arrowPngTexture;
         }
 
         g_appliedArrowTexture = g_arrowTexture;
