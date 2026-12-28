@@ -1,10 +1,10 @@
-# BetterCamera 1.1.6
+# BetterCamera 1.1.7
 
 BetterCamera is an open-source Android Mod Loader (AML) plugin for **Grand Theft Auto: San Andreas – Mobile**. It adds left/right swipe camera control to the game's existing vehicle camera button without creating an additional touch control.
 
 ## Features
 
-Version: **1.1.6**, renamed from SwipeCam.
+Version: **1.1.7**, renamed from SwipeCam.
 
 - Swipe left or right on the original GTA camera-toggle widget, matching the working 1.1.0 behavior.
 - **HOLD mode:** camera look remains active while the camera button is held.
@@ -13,7 +13,7 @@ Version: **1.1.6**, renamed from SwipeCam.
 - Configurable swipe distance, arrow position, arrow size, and arrow opacity.
 - Optional camera direction inversion.
 - Native arrows use GTA's `CWidget::SetTexture` path with the `TVArrow_Left` and `TVArrow_Right` keys, matching the working 1.1.0 implementation.
-- The optional `Arrow.png` is decoded from the AML config directory with the RenderWare PNG loader.
+- The optional `Arrow.png` is decoded from the AML config directory with the CSprite2d::SetTexture().
 - Keeps the original camera-toggle widget target; does not add alternate look-widget routing for aircraft.
 - 32-bit and 64-bit Android AML libraries.
 
