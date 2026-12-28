@@ -33,5 +33,5 @@ assert "WIDGET_CAM_TOGGLE" in routing
 assert "WIDGET_LOOK" not in routing
 assert "WIDGET_SHOOT_LOOK" not in routing
 assert "IsReleased(swipeWidget.id, &releasePosition, 0)" in code
-assert "BetterCamera, 1.1.4" in code
+assert "BetterCamera, 1.1.5" in code
 print("BetterCamera source regression checks: PASS")
