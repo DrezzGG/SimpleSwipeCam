@@ -12,7 +12,11 @@ assert 'AttachMobileTexture(g_tvArrowRight, "TVArrow_Right")' in code
 assert 'AttachMobileTexture(g_arrowPng, "Arrow.png")' in code
 assert "g_arrowTexturesAttempted" not in code
 assert "RwTextureAddRef(texture)" in code
-assert "HOOK(CTouchInterface__LoadAllTextureDBs" in code
+assert "DECL_HOOK(int, CTouchInterface__CreateAll)" in code
+assert "const int result = CTouchInterface__CreateAll();" in code
+assert "LoadArrowTextures();" in section("DECL_HOOK(int, CTouchInterface__CreateAll)", "// Track the camera widget") 
+assert "HOOK(CTouchInterface__CreateAll, CTouchInterface::CreateAll)" in code
+assert "CTouchInterface__LoadAllTextureDBs" not in code
 assert "TextureUtils::LoadPNG" not in code
 
 selection = section("void OnArrowTextureChanged(", "void RegisterSautilsSettings()")
