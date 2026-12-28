@@ -6,6 +6,7 @@
 #include <aml-psdk/game_sa/other/Widgets.h>
 #include <aml-psdk/game_sa/entity/PlayerPed.h>
 #include <aml-psdk/game_sa/entity/Camera.h>
+#include <aml-psdk/game_sa/utils/TextureUtils.h>
 #include "isautils.h"
 #include <chrono>
 #include <cmath>
@@ -44,8 +45,8 @@ namespace
         "; 0 = Disabled\n"
         "Delay Hold = 0\n\n\n"
         "; Arrow Texture\n"
-        "; 0 = Original GTA SA\n"
-        "; 1 = Arrow.png\n"
+        "; 0 = TvArrow\n"
+        "; 1 = Arrow\n"
         "Arrow Texture = 0\n\n\n"
         "; Arrow Appearance\n"
         "Arrow Offset = 30\n"
@@ -336,7 +337,7 @@ namespace
         if (!g_sautils) { logger->Info("SAUtils unavailable; menu settings skipped"); return; }
         static const char* onOff[] = { "OFF", "ON" };
         static const char* modes[] = { "HOLD", "SWIPE" };
-        static const char* textures[] = { "Original GTA SA", "Arrow.png" };
+        static const char* textures[] = { "TvArrow", "Arrow" };
         g_sautils->AddClickableItem(SetType_Mods, "Invert Camera Swipe", g_invertSwipeCam ? 1 : 0, 0, 1, onOff, OnInvertChanged, nullptr);
         g_sautils->AddClickableItem(SetType_Mods, "Mode Camera Swipe", g_modeSwipe, 0, 1, modes, OnModeSwipeChanged, nullptr);
         g_sautils->AddClickableItem(SetType_Mods, "Arrow Texture", g_arrowTexture, 0, 1, textures, OnArrowTextureChanged, nullptr);
@@ -346,8 +347,20 @@ namespace
         g_sautils->AddSliderItem(SetType_Mods, "Arrow Opacity", g_arrowOpacity, 0, 255, OnArrowOpacityChanged, nullptr, nullptr);
     }
 
-    // Tested vehicle coverage: cars, motorcycles, airplanes, and helicopters.
-    // No vehicle-model whitelist; input is routed through GTA's native camera-toggle widget.
+    // Prefer the normal vehicle camera button. Some aircraft layouts expose the look region instead.
+    CWidget* GetVehicleSwipeWidget()
+    {
+        CWidget* widget = CTouchInterface::m_pWidgets[CTouchInterface::WIDGET_CAM_TOGGLE];
+        if (widget && widget->GetEnabled())
+            return widget;
+
+        widget = CTouchInterface::m_pWidgets[CTouchInterface::WIDGET_LOOK];
+        if (widget && widget->GetEnabled())
+            return widget;
+
+        return nullptr;
+    }
+
     bool IsPlayerInVehicle()
     {
         CPlayerPed* player = FindPlayerPed(0);
@@ -365,15 +378,17 @@ namespace
                 std::snprintf(path, sizeof(path), "%s/Arrow.png", aml->GetConfigPath());
                 if (aml->FileExists(path))
                 {
-                    g_customArrow.SetTexture(path);
+                    // SetTexture expects a GTA texture name, not a loose PNG filename.
+                    // Decode the PNG directly through RenderWare and attach the resulting texture.
+                    g_customArrow.m_pTexture = TextureUtils::LoadPNG(path, "BetterCameraArrow");
                     g_customArrowReady = g_customArrow.m_pTexture != nullptr;
                 }
             }
 
             if (g_customArrowReady)
-                logger->Info("Custom Arrow.png texture loaded");
+                logger->Info("Custom Arrow.png loaded through RenderWare PNG loader");
             else
-                logger->Print(LogP_Warn, "Arrow.png is unavailable; falling back to original GTA SA arrows");
+                logger->Print(LogP_Warn, "Arrow.png could not be decoded; falling back to TvArrow textures");
         }
 
         if ((g_arrowTexture == 1 && g_customArrowReady) || g_arrowTexturesReady || !cameraWidget)
@@ -387,7 +402,7 @@ namespace
         g_arrowRightReady = g_arrowRight.m_pTexture != nullptr;
         g_arrowTexturesReady = g_arrowLeftReady && g_arrowRightReady;
 
-        logger->Info("Original arrow texture lookup: TVArrow_Left=%d TVArrow_Right=%d",
+        logger->Info("TvArrow texture lookup: TVArrow_Left=%d TVArrow_Right=%d",
             g_arrowLeftReady ? 1 : 0, g_arrowRightReady ? 1 : 0);
     }
 
@@ -444,7 +459,7 @@ DECL_HOOK(void, CTouchInterface__Update)
 {
     CTouchInterface__Update();
 
-    CWidget* cameraWidget = CTouchInterface::m_pWidgets[CTouchInterface::WIDGET_CAM_TOGGLE];
+    CWidget* cameraWidget = GetVehicleSwipeWidget();
     if (!IsPlayerInVehicle() || !cameraWidget)
     {
         g_holdLookLeft = false;
@@ -580,7 +595,7 @@ DECL_HOOK(void, CTouchInterface__DrawAll, bool enabled)
     if (!enabled || (!showLeftArrow && !showRightArrow))
         return;
 
-    CWidget* cameraWidget = CTouchInterface::m_pWidgets[CTouchInterface::WIDGET_CAM_TOGGLE];
+    CWidget* cameraWidget = GetVehicleSwipeWidget();
     if (!cameraWidget)
         return;
 
