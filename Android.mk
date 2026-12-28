@@ -2,7 +2,7 @@ LOCAL_PATH := $(call my-dir)
 
 include $(CLEAR_VARS)
 
-LOCAL_MODULE := SwipeCam
+LOCAL_MODULE := BetterCamera
 LOCAL_CPP_EXTENSION := .cpp .cc
 
 AML_TEMPLATE_DIR := $(LOCAL_PATH)/deps/AndroidModLoader/template_of_mod

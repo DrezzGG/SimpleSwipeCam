@@ -1,4 +1,4 @@
-name: SwipeCam Android Build and Release
+name: BetterCamera Android Build and Release
 
 on:
   push:
@@ -9,16 +9,16 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Release tag to publish (for example v1.0.1)"
+        description: "Release tag to publish (for example v1.1.0)"
         required: true
-        default: "v1.0.1"
+        default: "v1.1.0"
         type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: swipecam-${{ github.ref }}
+  group: bettercamera-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -60,17 +60,20 @@ jobs:
             NDK_LIBS_OUT=build/libs \
             NDK_DEBUG=0 -j2
           mkdir -p artifacts
-          cp build/libs/armeabi-v7a/libSwipeCam.so artifacts/libSwipeCam32.so
-          cp build/libs/arm64-v8a/libSwipeCam.so artifacts/libSwipeCam64.so
-          test -s artifacts/libSwipeCam32.so
-          test -s artifacts/libSwipeCam64.so
+          cp build/libs/armeabi-v7a/libBetterCamera.so artifacts/libBetterCamera32.so
+          cp build/libs/arm64-v8a/libBetterCamera.so artifacts/libBetterCamera64.so
+          cp Arrow.png artifacts/Arrow.png
+          test -s artifacts/libBetterCamera32.so
+          test -s artifacts/libBetterCamera64.so
+          test -s artifacts/Arrow.png
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: SwipeCam-1.0.1-Android
+          name: BetterCamera-1.1.0-Android
           path: |
-            artifacts/libSwipeCam32.so
-            artifacts/libSwipeCam64.so
+            artifacts/libBetterCamera32.so
+            artifacts/libBetterCamera64.so
+            artifacts/Arrow.png
           if-no-files-found: error
           retention-days: 30
       - name: Publish GitHub Release
@@ -79,32 +82,34 @@ jobs:
         with:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.release_version || github.ref_name }}
           target_commitish: main
-          name: SwipeCam ${{ github.event_name == 'workflow_dispatch' && inputs.release_version || github.ref_name }}
+          name: BetterCamera ${{ github.event_name == 'workflow_dispatch' && inputs.release_version || github.ref_name }}
           body: |
-            ## SwipeCam 1.0.1
-
-            Based on the v1.0.0 source baseline.
+            ## BetterCamera 1.1.0
 
             ### Updates
-            - Tested vehicle support: cars, motorcycles, airplanes, and helicopters.
-            - No car-only model whitelist; camera input uses GTA's native camera-toggle widget.
+            - Renamed the plugin from SwipeCam to BetterCamera.
+            - Added selectable arrow textures: original GTA SA mobile arrows or the supplied Arrow.png.
+            - Arrow.png is mirrored horizontally for the left indicator.
+            - Added the complete default BetterCamera INI template; it is generated only when the config does not exist.
+            - Existing config files are preserved and are not rewritten during startup.
+            - Removed vehicle model/class filtering; swipe uses the game's native camera-toggle widget for player vehicles where available.
             - Preserved HOLD and SWIPE behavior.
-            - Cleaned the generated INI header with Author and Credits above the normal [SwipeCam] settings.
-            - Preserved existing configuration values.
 
-            ### Included libraries
-            - libSwipeCam32.so — armeabi-v7a (32-bit)
-            - libSwipeCam64.so — arm64-v8a (64-bit)
+            ### Included assets
+            - libBetterCamera32.so — armeabi-v7a (32-bit)
+            - libBetterCamera64.so — arm64-v8a (64-bit)
+            - Arrow.png — optional custom arrow texture
 
             ### Credits
             - Author: Drezz
-            - Credits: RusJJ, ChatGPT, GitHub
+            - Credits: RusJJ, ChatGPT
 
             Source: https://github.com/DrezzGG/SimpleSwipeCam
             License: MIT
           files: |
-            artifacts/libSwipeCam32.so
-            artifacts/libSwipeCam64.so
+            artifacts/libBetterCamera32.so
+            artifacts/libBetterCamera64.so
+            artifacts/Arrow.png
           overwrite_files: true
           draft: false
           prerelease: false

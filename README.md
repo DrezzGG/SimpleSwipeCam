@@ -1,10 +1,10 @@
-# SwipeCam 1.0.1
+# BetterCamera 1.1.0
 
-SwipeCam is an open-source Android Mod Loader (AML) plugin for **Grand Theft Auto: San Andreas – Mobile**. It adds left/right swipe camera control to the game's existing vehicle camera button without creating an additional touch control.
+BetterCamera is an open-source Android Mod Loader (AML) plugin for **Grand Theft Auto: San Andreas – Mobile**. It adds left/right swipe camera control to the game's existing vehicle camera button without creating an additional touch control.
 
 ## Features
 
-Version: **1.0.1**, based on the v1.0.0 source baseline.
+Version: **1.1.0**, renamed from SwipeCam.
 
 - Swipe left or right on the existing vehicle camera button to control the camera.
 - **HOLD mode:** camera look remains active while the camera button is held.
@@ -12,18 +12,23 @@ Version: **1.0.1**, based on the v1.0.0 source baseline.
 - Optional release delay for HOLD mode only.
 - Configurable swipe distance, arrow position, arrow size, and arrow opacity.
 - Optional camera direction inversion.
-- Left and right arrow indicators use the original GTA San Andreas Mobile texture resources from `texdb` (`TVArrow_Left.png` and `TVArrow_Right.png`).
-- **Tested vehicle support:** cars, motorcycles, airplanes, and helicopters. These four vehicle categories have been tested with SwipeCam; there is no car-only model filter.
+- Two arrow texture choices: original GTA SA mobile arrows or the supplied `Arrow.png`.
+- The custom `Arrow.png` is flipped horizontally for the left indicator, so one image serves both directions.
+- No vehicle-model or vehicle-class whitelist. Swipe is handled through GTA's native camera-toggle widget for player vehicles where that widget is available.
 - 32-bit and 64-bit Android AML libraries.
 
 ## Arrow Textures
 
-SwipeCam reuses the original directional arrow textures included with **GTA San Andreas Mobile**. The indicators are loaded from the game's mobile texture resources (`texdb`):
+Set `Arrow Texture` in the configuration:
 
-- `TVArrow_Left.png` — displayed when the player swipes left.
-- `TVArrow_Right.png` — displayed when the player swipes right.
+| Value | Texture |
+|---:|---|
+| `0` | Original GTA SA mobile textures: `TVArrow_Left` and `TVArrow_Right`. |
+| `1` | Custom `Arrow.png`. The same right-facing image is mirrored for the left direction. |
 
-These textures are used as visual indicators beside the existing vehicle camera button. SwipeCam does not require a separate custom arrow texture pack or an additional on-screen button.
+When using `Arrow Texture = 1`, copy `Arrow.png` into the same AML config directory as `net.drezz.bettercamera.ini`. If the custom image is missing or cannot be loaded, BetterCamera falls back to the original GTA SA arrows.
+
+The custom image is also included as a separate `Arrow.png` release asset.
 
 ## Modes
 
@@ -34,9 +39,9 @@ These textures are used as visual indicators beside the existing vehicle camera 
 
 ## Configuration
 
-SwipeCam creates its configuration file automatically through AML. The INI file is **not bundled** with the plugin release.
+Configuration file: `net.drezz.bettercamera.ini`.
 
-Configuration file: `net.drezzswipecam.ini`
+If the file does not exist, BetterCamera generates it with the default template. An existing config file is left untouched on startup; BetterCamera does not rewrite its header, reorder entries, or replace user values.
 
 | Key | Default | Description |
 |---|---:|---|
@@ -44,15 +49,16 @@ Configuration file: `net.drezzswipecam.ini`
 | `Mode Swipe` | `1` | `0` = HOLD, `1` = SWIPE. |
 | `Swipe Distance` | `60` | Horizontal movement threshold in pixels. |
 | `Delay Hold` | `0` | HOLD release delay in milliseconds. `0` disables the delay. |
+| `Arrow Texture` | `0` | `0` = original GTA SA arrows, `1` = `Arrow.png`. |
 | `Arrow Offset` | `30` | Distance between the camera button and the arrow. |
 | `Arrow Size` | `55` | Arrow size. |
 | `Arrow Opacity` | `100` | Arrow opacity from `0` to `255`. |
 
-The INI begins with an Author and Credits header, followed by the normal [SwipeCam] settings section. Existing configuration values are preserved when the header is repaired or added.
+The settings are also available in SAUtils. `Delay Hold` remains INI-only and applies only to HOLD mode.
 
-## Tested Vehicle Compatibility
+## Vehicle Compatibility
 
-The confirmed tested categories are **cars, motorcycles, airplanes, and helicopters**. SwipeCam uses the existing GTA camera-toggle touch widget and does not restrict support to car models. Other vehicle categories are not included in the tested-coverage claim until separately verified.
+BetterCamera does not filter by vehicle model or class. It uses the native camera-toggle widget and the player's in-vehicle state, so the swipe logic applies to any vehicle using that camera widget. Actual availability of the camera control is determined by the game UI for the current vehicle.
 
 ## Requirements
 
@@ -60,33 +66,28 @@ The confirmed tested categories are **cars, motorcycles, airplanes, and helicopt
 - Android Mod Loader (AML).
 - SAUtils 1.6 or later for the in-game settings integration.
 
-There is no SWIPE delay setting. The `Delay Hold` option applies only to HOLD mode and is INI-only; it is intentionally not exposed in SAUtils.
-
 ## Installation
 
 1. Download the matching library from the [latest release](https://github.com/DrezzGG/SimpleSwipeCam/releases/latest).
-2. Install the library using your AML setup.
-3. Launch the game. AML creates `net.drezzswipecam.ini` automatically.
-4. Edit the INI file to customize the behavior.
-
-Use `libSwipeCam32.so` for **armeabi-v7a (32-bit)** and `libSwipeCam64.so` for **arm64-v8a (64-bit)**.
+2. Install `libBetterCamera32.so` for **armeabi-v7a (32-bit)** or `libBetterCamera64.so` for **arm64-v8a (64-bit)** using AML.
+3. Launch the game. AML's config directory receives `net.drezz.bettercamera.ini` automatically if it does not already exist.
+4. To use the custom arrow, copy the release's `Arrow.png` into the same directory as the INI and set `Arrow Texture = 1`.
 
 ## Build
 
-The GitHub Actions workflow builds both Android ABIs using Android NDK 27.2.12479018. It fetches the required AML template, AML PSDK, and SAUtils source during the build.
+GitHub Actions builds both Android ABIs using Android NDK 27.2.12479018. It fetches the required AML template, AML PSDK, and SAUtils source during the build.
 
 The workflow produces:
 
-- `libSwipeCam32.so`
-- `libSwipeCam64.so`
-
-The default INI is generated by AML at runtime and is not included in release assets.
+- `libBetterCamera32.so`
+- `libBetterCamera64.so`
+- `Arrow.png`
 
 ## Open Source and Re-upload Policy
 
-SwipeCam is released under the **MIT License**. You are allowed to use, study, modify, copy, redistribute, and include this project in other projects, including public re-uploads and modified versions, subject to the license terms.
+BetterCamera is released under the **MIT License**. You are allowed to use, study, modify, copy, redistribute, and include this project in other projects, including public re-uploads and modified versions, subject to the license terms.
 
-If you re-upload or redistribute SwipeCam:
+If you re-upload or redistribute BetterCamera:
 
 - Keep the original copyright notice and include the MIT License.
 - Credit **Drezz** as the original author.
@@ -96,12 +97,10 @@ If you re-upload or redistribute SwipeCam:
 - Do not claim that the original project or another person's work is entirely yours.
 - Do not imply that the original author endorses your fork or re-upload.
 
-You may publish your own builds and modifications under the MIT License. You are responsible for complying with the licenses of any third-party components you redistribute.
-
 ## Credits
 
 - **Author:** Drezz
-- **Credits:** RusJJ, ChatGPT, GitHub
+- **Credits:** RusJJ, ChatGPT
 - **Technology:** Android Mod Loader, AML PSDK, SAUtils
 
 ## License

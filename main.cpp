@@ -13,7 +13,7 @@
 #include <cstring>
 #include <string>
 
-MYMODCFGNAME(net.drezzswipecam, SwipeCam, 1.0.1, Drezz, net.drezzswipecam)
+MYMODCFGNAME(net.drezz.bettercamera, BetterCamera, 1.1.0, Drezz, net.drezz.bettercamera)
 
 BEGIN_DEPLIST()
 ADD_DEPENDENCY_VER(net.rusjj.aml, 1.2)
@@ -22,73 +22,56 @@ END_DEPLIST()
 
 namespace
 {
-    void EnsureDefaultConfigHeader()
+    static const char kDefaultConfig[] =
+        "; ==========================================\n"
+        "; BetterCamera Configuration\n"
+        "; Author  : Drezz\n"
+        "; Credits : RusJJ, ChatGPT\n"
+        "; ==========================================\n\n"
+        "[BetterCamera]\n\n"
+        "; Camera Settings\n"
+        "; 0 = Normal\n"
+        "; 1 = Inverted\n"
+        "Invert Swipe Cam = 0\n\n"
+        "; 0 = HOLD\n"
+        "; 1 = SWIPE\n"
+        "Mode Swipe = 1\n\n"
+        "; Minimum swipe distance in pixels\n"
+        "Swipe Distance = 60\n\n"
+        "; HOLD release delay (milliseconds)\n"
+        "; 0 = Disabled\n"
+        "Delay Hold = 0\n\n\n"
+        "; Arrow Texture\n"
+        "; 0 = Original GTA SA\n"
+        "; 1 = Arrow.png\n"
+        "Arrow Texture = 0\n\n\n"
+        "; Arrow Appearance\n"
+        "Arrow Offset = 30\n"
+        "Arrow Size = 55\n"
+        "Arrow Opacity = 100\n";
+
+    void EnsureDefaultConfigFile()
     {
         if (!aml || !aml->GetConfigPath())
-            return;
-
-        char path[512];
-        std::snprintf(path, sizeof(path), "%s/net.drezzswipecam.ini", aml->GetConfigPath());
-
-        char existing[8192] = {};
-        const int length = static_cast<int>(aml->ReadFileToBuffer(path, existing, sizeof(existing) - 1));
-        if (length <= 0)
-            return;
-
-        static const char header[] =
-            "; SwipeCam Configuration\n"
-            "; Author  : Drezz\n"
-            "; Credits : RusJJ, ChatGPT, GitHub\n\n";
-
-        const char* section = std::strstr(existing, "[SwipeCam]");
-        if (!section)
-            return;
-
-        const size_t headerLength = static_cast<size_t>(section - existing);
-        const std::string currentHeader(existing, headerLength);
-        const bool hasTitle = currentHeader.find("; SwipeCam Configuration") != std::string::npos;
-        const bool hasAuthor = currentHeader.find("; Author  : Drezz") != std::string::npos;
-        const bool hasCredits = currentHeader.find("; Credits : RusJJ, ChatGPT, GitHub") != std::string::npos;
-        if (hasTitle && hasAuthor && hasCredits &&
-            currentHeader.find('\\') == std::string::npos)
-            return;
-
-        std::string updated(header);
-        updated.append(section, static_cast<size_t>((existing + length) - section));
-        if (aml->WriteBufferToFile(path, updated.data(), updated.size()))
-            logger->Info("Default config header created or repaired");
-        else
-            logger->Print(LogP_Warn, "Unable to repair default config header");
-    }
-
-    void RemoveLegacyDelaySwipeConfigLine()
-    {
-        if (!aml || !aml->GetConfigPath()) return;
-        char path[512];
-        std::snprintf(path, sizeof(path), "%s/net.drezzswipecam.ini", aml->GetConfigPath());
-        char existing[8192] = {};
-        const int length = static_cast<int>(aml->ReadFileToBuffer(path, existing, sizeof(existing) - 1));
-        if (length <= 0) return;
-        std::string cleaned;
-        const char* line = existing;
-        const char* end = existing + length;
-        while (line < end)
         {
-            const char* lineEnd = line;
-            while (lineEnd < end && *lineEnd != '\n') ++lineEnd;
-            std::string current(line, static_cast<size_t>(lineEnd - line));
-            const size_t first = current.find_first_not_of(" \t\r");
-            const bool oldEntry = first != std::string::npos && current.compare(first, 12, "Delay Swipe") == 0;
-            if (!oldEntry)
-            {
-                cleaned.append(line, static_cast<size_t>(lineEnd - line));
-                if (lineEnd < end) cleaned.push_back('\n');
-            }
-            line = lineEnd < end ? lineEnd + 1 : end;
+            logger->Print(LogP_Warn, "Unable to locate AML config directory; default config was not generated");
+            return;
         }
-        if (cleaned.size() != static_cast<size_t>(length) &&
-            aml->WriteBufferToFile(path, cleaned.data(), cleaned.size()))
-            logger->Info("Legacy Delay Swipe config entry removed");
+
+        char path[512];
+        std::snprintf(path, sizeof(path), "%s/net.drezz.bettercamera.ini", aml->GetConfigPath());
+
+        // Never rewrite an existing user config. The template is written only once.
+        if (aml->FileExists(path))
+        {
+            logger->Info("Existing BetterCamera config preserved");
+            return;
+        }
+
+        if (aml->WriteBufferToFile(path, kDefaultConfig, sizeof(kDefaultConfig) - 1))
+            logger->Info("Default BetterCamera config generated");
+        else
+            logger->Print(LogP_Warn, "Unable to generate default BetterCamera config");
     }
 
     ISAUtils* g_sautils = nullptr;
@@ -111,30 +94,46 @@ namespace
     float g_arrowOffset = 30.0f;
     float g_arrowSize = 55.0f;
     int g_arrowOpacity = 100;
+    int g_arrowTexture = 0;
+    bool g_customArrowTried = false;
+    bool g_customArrowReady = false;
     int g_delayHoldMs = 0;
     bool g_holdReturnPending = false;
     std::chrono::steady_clock::time_point g_holdReturnDeadline;
     CSprite2d g_arrowLeft;
     CSprite2d g_arrowRight;
+    CSprite2d g_customArrow;
     unsigned int g_swipeLeftCount = 0;
     unsigned int g_swipeRightCount = 0;
 
+    void ResetArrowTextures()
+    {
+        if (g_arrowLeft.m_pTexture) g_arrowLeft.Delete();
+        if (g_arrowRight.m_pTexture) g_arrowRight.Delete();
+        if (g_customArrow.m_pTexture) g_customArrow.Delete();
+        g_arrowTexturesReady = false;
+        g_arrowLeftReady = false;
+        g_arrowRightReady = false;
+        g_customArrowTried = false;
+        g_customArrowReady = false;
+    }
+
     void SaveIntConfig(const char* key, int value)
     {
-        ConfigEntry* entry = cfg->Bind(key, value, "SwipeCam");
+        ConfigEntry* entry = cfg->Bind(key, value, "BetterCamera");
         if (entry) { entry->SetInt(value); cfg->Save(); delete entry; }
     }
 
     void SaveFloatConfig(const char* key, float value)
     {
-        ConfigEntry* entry = cfg->Bind(key, value, "SwipeCam");
+        ConfigEntry* entry = cfg->Bind(key, value, "BetterCamera");
         if (entry) { entry->SetFloat(value); cfg->Save(); delete entry; }
     }
 
     void OnInvertChanged(int, int value, void*)
     {
         g_invertSwipeCam = value != 0;
-        ConfigEntry* entry = cfg->Bind("Invert Swipe Cam", false, "SwipeCam");
+        ConfigEntry* entry = cfg->Bind("Invert Swipe Cam", false, "BetterCamera");
         if (entry) { entry->SetBool(g_invertSwipeCam); cfg->Save(); delete entry; }
     }
 
@@ -153,6 +152,12 @@ namespace
     void OnArrowOffsetChanged(int, int value, void*) { g_arrowOffset = (float)value; SaveFloatConfig("Arrow Offset", g_arrowOffset); }
     void OnArrowSizeChanged(int, int value, void*) { g_arrowSize = (float)value; SaveFloatConfig("Arrow Size", g_arrowSize); }
     void OnArrowOpacityChanged(int, int value, void*) { g_arrowOpacity = value; SaveIntConfig("Arrow Opacity", g_arrowOpacity); }
+    void OnArrowTextureChanged(int, int value, void*)
+    {
+        g_arrowTexture = value == 1 ? 1 : 0;
+        SaveIntConfig("Arrow Texture", g_arrowTexture);
+        ResetArrowTextures();
+    }
 
     void RegisterSautilsSettings()
     {
@@ -160,8 +165,10 @@ namespace
         if (!g_sautils) { logger->Info("SAUtils unavailable; menu settings skipped"); return; }
         static const char* onOff[] = { "OFF", "ON" };
         static const char* modes[] = { "HOLD", "SWIPE" };
+        static const char* textures[] = { "Original GTA SA", "Arrow.png" };
         g_sautils->AddClickableItem(SetType_Mods, "Invert Camera Swipe", g_invertSwipeCam ? 1 : 0, 0, 1, onOff, OnInvertChanged, nullptr);
         g_sautils->AddClickableItem(SetType_Mods, "Mode Camera Swipe", g_modeSwipe, 0, 1, modes, OnModeSwipeChanged, nullptr);
+        g_sautils->AddClickableItem(SetType_Mods, "Arrow Texture", g_arrowTexture, 0, 1, textures, OnArrowTextureChanged, nullptr);
         g_sautils->AddSliderItem(SetType_Mods, "Swipe Distance", (int)g_swipeDistance, 1, 200, OnSwipeDistanceChanged, nullptr, nullptr);
         g_sautils->AddSliderItem(SetType_Mods, "Arrow Offset", (int)g_arrowOffset, 0, 300, OnArrowOffsetChanged, nullptr, nullptr);
         g_sautils->AddSliderItem(SetType_Mods, "Arrow Size", (int)g_arrowSize, 8, 128, OnArrowSizeChanged, nullptr, nullptr);
@@ -178,10 +185,30 @@ namespace
 
     void LoadArrowTextures(CWidget* cameraWidget)
     {
-        if (g_arrowTexturesReady || !cameraWidget)
+        if (g_arrowTexture == 1 && !g_customArrowTried)
+        {
+            g_customArrowTried = true;
+            char path[512] = {};
+            if (aml && aml->GetConfigPath())
+            {
+                std::snprintf(path, sizeof(path), "%s/Arrow.png", aml->GetConfigPath());
+                if (aml->FileExists(path))
+                {
+                    g_customArrow.SetTexture(path);
+                    g_customArrowReady = g_customArrow.m_pTexture != nullptr;
+                }
+            }
+
+            if (g_customArrowReady)
+                logger->Info("Custom Arrow.png texture loaded");
+            else
+                logger->Print(LogP_Warn, "Arrow.png is unavailable; falling back to original GTA SA arrows");
+        }
+
+        if ((g_arrowTexture == 1 && g_customArrowReady) || g_arrowTexturesReady || !cameraWidget)
             return;
 
-        // CWidget::SetTexture resolves names through GTA's loaded touch/mobile texture database.
+        // Original arrows are resolved through GTA's loaded touch/mobile texture database.
         cameraWidget->SetTexture(g_arrowLeft, const_cast<char*>("TVArrow_Left"), true);
         cameraWidget->SetTexture(g_arrowRight, const_cast<char*>("TVArrow_Right"), true);
 
@@ -189,8 +216,27 @@ namespace
         g_arrowRightReady = g_arrowRight.m_pTexture != nullptr;
         g_arrowTexturesReady = g_arrowLeftReady && g_arrowRightReady;
 
-        logger->Info("Arrow texture lookup: TVArrow_Left=%d TVArrow_Right=%d",
+        logger->Info("Original arrow texture lookup: TVArrow_Left=%d TVArrow_Right=%d",
             g_arrowLeftReady ? 1 : 0, g_arrowRightReady ? 1 : 0);
+    }
+
+    void DrawCustomArrow(bool flipHorizontal, float x, float centerY, float size, const CRGBA& color)
+    {
+        const float halfSize = size * 0.5f;
+        const CRect rect(x, centerY + halfSize, x + size, centerY - halfSize);
+        if (flipHorizontal)
+        {
+            // Arrow.png points right. Reverse its U coordinates for the left indicator.
+            g_customArrow.Draw(rect, color,
+                1.0f, 0.0f, 0.0f, 0.0f,
+                1.0f, 1.0f, 0.0f, 1.0f);
+        }
+        else
+        {
+            g_customArrow.Draw(rect, color,
+                0.0f, 0.0f, 1.0f, 0.0f,
+                0.0f, 1.0f, 1.0f, 1.0f);
+        }
     }
 
     bool IsCameraSwipeLeft(CWidget* cameraWidget)
@@ -377,7 +423,20 @@ DECL_HOOK(void, CTouchInterface__DrawAll, bool enabled)
     const float gap = g_arrowOffset;
     const CRGBA arrowColor(255, 255, 255, static_cast<unsigned char>(g_arrowOpacity));
 
-    if (showLeftArrow && g_arrowLeftReady)
+    if (g_arrowTexture == 1 && g_customArrowReady)
+    {
+        if (showLeftArrow)
+        {
+            const float x = centerX - halfButtonWidth - gap - arrowSize;
+            DrawCustomArrow(true, x, centerY, arrowSize, arrowColor);
+        }
+        else if (showRightArrow)
+        {
+            const float x = centerX + halfButtonWidth + gap;
+            DrawCustomArrow(false, x, centerY, arrowSize, arrowColor);
+        }
+    }
+    else if (showLeftArrow && g_arrowLeftReady)
     {
         const float x = centerX - halfButtonWidth - gap - arrowSize;
         g_arrowLeft.Draw(x, centerY - arrowSize * 0.5f, arrowSize, arrowSize, arrowColor);
@@ -402,14 +461,16 @@ DECL_HOOK(bool, CPad__GetLookRight, CPad* self, bool bCheckWidget)
 
 ON_MOD_LOAD()
 {
-    logger->SetTag("SwipeCam");
-    g_invertSwipeCam = cfg->GetBool("Invert Swipe Cam", false, "SwipeCam");
-    g_modeSwipe = cfg->GetInt("Mode Swipe", 1, "SwipeCam") != 0 ? 1 : 0;
-    g_swipeDistance = cfg->GetFloat("Swipe Distance", 60.0f, "SwipeCam");
-    g_arrowOffset = cfg->GetFloat("Arrow Offset", 30.0f, "SwipeCam");
-    g_arrowSize = cfg->GetFloat("Arrow Size", 55.0f, "SwipeCam");
-    g_arrowOpacity = cfg->GetInt("Arrow Opacity", 100, "SwipeCam");
-    g_delayHoldMs = cfg->GetInt("Delay Hold", 0, "SwipeCam");
+    logger->SetTag("BetterCamera");
+    EnsureDefaultConfigFile();
+    g_invertSwipeCam = cfg->GetBool("Invert Swipe Cam", false, "BetterCamera");
+    g_modeSwipe = cfg->GetInt("Mode Swipe", 1, "BetterCamera") != 0 ? 1 : 0;
+    g_swipeDistance = cfg->GetFloat("Swipe Distance", 60.0f, "BetterCamera");
+    g_arrowOffset = cfg->GetFloat("Arrow Offset", 30.0f, "BetterCamera");
+    g_arrowSize = cfg->GetFloat("Arrow Size", 55.0f, "BetterCamera");
+    g_arrowOpacity = cfg->GetInt("Arrow Opacity", 100, "BetterCamera");
+    g_delayHoldMs = cfg->GetInt("Delay Hold", 0, "BetterCamera");
+    g_arrowTexture = cfg->GetInt("Arrow Texture", 0, "BetterCamera") == 1 ? 1 : 0;
     if (g_swipeDistance < 1.0f) g_swipeDistance = 1.0f;
     if (g_swipeDistance > 200.0f) g_swipeDistance = 200.0f;
     if (g_arrowOffset < 0.0f) g_arrowOffset = 0.0f;
@@ -420,10 +481,6 @@ ON_MOD_LOAD()
     if (g_arrowOpacity > 255) g_arrowOpacity = 255;
     if (g_delayHoldMs < 0) g_delayHoldMs = 0;
     if (g_delayHoldMs > 10000) g_delayHoldMs = 10000;
-    cfg->Save();
-    EnsureDefaultConfigHeader();
-    RemoveLegacyDelaySwipeConfigLine();
-
     RegisterSautilsSettings();
 
     HOOK(CTouchInterface__Update, CTouchInterface::Update);
@@ -431,6 +488,6 @@ ON_MOD_LOAD()
     HOOKSYM(CPad__GetLookLeft, aml->GetLibHandle("libGTASA.so"), "_ZN4CPad11GetLookLeftEb");
     HOOKSYM(CPad__GetLookRight, aml->GetLibHandle("libGTASA.so"), "_ZN4CPad12GetLookRightEb");
 
-    logger->Info("SwipeCam 1.0.1 loaded. VehicleScope=tested-cars-motorcycles-airplanes-helicopters Invert=%d ModeSwipe=%d SAUtils=%d SwipeDistance=%.1f DelayHold=%d ArrowOffset=%.1f ArrowSize=%.1f ArrowOpacity=%d",
-        g_invertSwipeCam ? 1 : 0, g_modeSwipe, g_sautils ? 1 : 0, g_swipeDistance, g_delayHoldMs, g_arrowOffset, g_arrowSize, g_arrowOpacity);
+    logger->Info("BetterCamera 1.1.0 loaded. VehicleScope=all-native-camera-widget-vehicles Invert=%d ModeSwipe=%d ArrowTexture=%d SAUtils=%d SwipeDistance=%.1f DelayHold=%d ArrowOffset=%.1f ArrowSize=%.1f ArrowOpacity=%d",
+        g_invertSwipeCam ? 1 : 0, g_modeSwipe, g_arrowTexture, g_sautils ? 1 : 0, g_swipeDistance, g_delayHoldMs, g_arrowOffset, g_arrowSize, g_arrowOpacity);
 }
