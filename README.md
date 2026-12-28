@@ -1,12 +1,12 @@
-# BetterCamera 1.1.3
+# BetterCamera 1.1.4
 
 BetterCamera is an open-source Android Mod Loader (AML) plugin for **Grand Theft Auto: San Andreas – Mobile**. It adds left/right swipe camera control to the game's existing vehicle camera button without creating an additional touch control.
 
 ## Features
 
-Version: **1.1.3**, renamed from SwipeCam.
+Version: **1.1.4**, renamed from SwipeCam.
 
-- Swipe left or right on the active camera-look region; the vehicle camera button is a fallback.
+- Swipe left or right on the original GTA camera-toggle widget, matching the working 1.1.0 behavior.
 - **HOLD mode:** camera look remains active while the camera button is held.
 - **SWIPE mode:** keeps the reached camera angle after the finger is released.
 - Optional release delay for HOLD mode only.
@@ -14,7 +14,7 @@ Version: **1.1.3**, renamed from SwipeCam.
 - Optional camera direction inversion.
 - Native arrows use GTA's actual `TVArrow_Left` and `TVArrow_Right` texture-database keys; optional `Arrow.png` is used when that key exists.
 - Directional native textures are retained separately. Missing lookups are retried after texture databases become available; a missing custom texture falls back to the native directional arrows.
-- Uses the native look region first, then shoot-look and camera-toggle fallbacks for differing vehicle layouts.
+- Keeps the original camera-toggle widget target; does not add alternate look-widget routing for aircraft.
 - 32-bit and 64-bit Android AML libraries.
 
 ## Arrow Textures
@@ -58,7 +58,7 @@ The settings are also available in SAUtils. `Delay Hold` remains INI-only and ap
 
 ## Vehicle Compatibility
 
-BetterCamera does not filter by vehicle model or class. It selects the enabled native look region first, then shoot-look and camera-toggle widgets. Aircraft layouts are routed through the look region; each vehicle layout still needs in-game verification.
+BetterCamera retains the original 1.1.0 camera-toggle widget target. No extra swipe-camera routing is added for helicopters or airplanes; the feature remains scoped to the original supported control layout.
 
 ## Requirements
 
