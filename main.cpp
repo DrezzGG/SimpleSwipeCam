@@ -6,7 +6,8 @@
 #include <aml-psdk/game_sa/other/Widgets.h>
 #include <aml-psdk/game_sa/entity/PlayerPed.h>
 #include <aml-psdk/game_sa/entity/Camera.h>
-#include <aml-psdk/game_sa/utils/TextureUtils.h>
+#include <aml-psdk/game_sa/other/TextureDatabase.h>
+#include <aml-psdk/renderware/RwTexture.h>
 #include "isautils.h"
 #include <chrono>
 #include <cmath>
@@ -15,7 +16,7 @@
 #include <cstdlib>
 #include <string>
 
-MYMOD(net.drezz.bettercamera, BetterCamera, 1.1.1, Drezz)
+MYMOD(net.drezz.bettercamera, BetterCamera, 1.1.2, Drezz)
 Config* cfg = nullptr;
 
 BEGIN_DEPLIST()
@@ -46,7 +47,7 @@ namespace
         "Delay Hold = 0\n\n\n"
         "; Arrow Texture\n"
         "; 0 = TvArrow\n"
-        "; 1 = Arrow\n"
+        "; 1 = Arrow.png\n"
         "Arrow Texture = 0\n\n\n"
         "; Arrow Appearance\n"
         "Arrow Offset = 30\n"
@@ -258,36 +259,21 @@ namespace
     bool g_swipeArrowLatchedRight = false;
     bool g_holdLookLeft = false;
     bool g_holdLookRight = false;
-    bool g_arrowTexturesReady = false;
-    bool g_arrowLeftReady = false;
-    bool g_arrowRightReady = false;
+    bool g_arrowTexturesAttempted = false;
+    bool g_tvArrowReady = false;
+    bool g_arrowPngReady = false;
     float g_swipeDistance = 60.0f;
     float g_arrowOffset = 30.0f;
     float g_arrowSize = 55.0f;
     int g_arrowOpacity = 100;
     int g_arrowTexture = 0;
-    bool g_customArrowTried = false;
-    bool g_customArrowReady = false;
     int g_delayHoldMs = 0;
     bool g_holdReturnPending = false;
     std::chrono::steady_clock::time_point g_holdReturnDeadline;
-    CSprite2d g_arrowLeft;
-    CSprite2d g_arrowRight;
-    CSprite2d g_customArrow;
+    CSprite2d g_tvArrow;
+    CSprite2d g_arrowPng;
     unsigned int g_swipeLeftCount = 0;
     unsigned int g_swipeRightCount = 0;
-
-    void ResetArrowTextures()
-    {
-        if (g_arrowLeft.m_pTexture) g_arrowLeft.Delete();
-        if (g_arrowRight.m_pTexture) g_arrowRight.Delete();
-        if (g_customArrow.m_pTexture) g_customArrow.Delete();
-        g_arrowTexturesReady = false;
-        g_arrowLeftReady = false;
-        g_arrowRightReady = false;
-        g_customArrowTried = false;
-        g_customArrowReady = false;
-    }
 
     void SaveIntConfig(const char* key, int value)
     {
@@ -328,7 +314,6 @@ namespace
     {
         g_arrowTexture = value == 1 ? 1 : 0;
         SaveIntConfig("Arrow Texture", g_arrowTexture);
-        ResetArrowTextures();
     }
 
     void RegisterSautilsSettings()
@@ -337,7 +322,7 @@ namespace
         if (!g_sautils) { logger->Info("SAUtils unavailable; menu settings skipped"); return; }
         static const char* onOff[] = { "OFF", "ON" };
         static const char* modes[] = { "HOLD", "SWIPE" };
-        static const char* textures[] = { "TvArrow", "Arrow" };
+        static const char* textures[] = { "TvArrow", "Arrow.png" };
         g_sautils->AddClickableItem(SetType_Mods, "Invert Camera Swipe", g_invertSwipeCam ? 1 : 0, 0, 1, onOff, OnInvertChanged, nullptr);
         g_sautils->AddClickableItem(SetType_Mods, "Mode Camera Swipe", g_modeSwipe, 0, 1, modes, OnModeSwipeChanged, nullptr);
         g_sautils->AddClickableItem(SetType_Mods, "Arrow Texture", g_arrowTexture, 0, 1, textures, OnArrowTextureChanged, nullptr);
@@ -347,18 +332,23 @@ namespace
         g_sautils->AddSliderItem(SetType_Mods, "Arrow Opacity", g_arrowOpacity, 0, 255, OnArrowOpacityChanged, nullptr, nullptr);
     }
 
-    // Prefer the normal vehicle camera button. Some aircraft layouts expose the look region instead.
-    CWidget* GetVehicleSwipeWidget()
+    // Prefer the native look region; aircraft layouts use it for camera look input.
+    struct VehicleSwipeWidget { CWidget* widget; CTouchInterface::WidgetIDs id; };
+
+    VehicleSwipeWidget GetVehicleSwipeWidget()
     {
-        CWidget* widget = CTouchInterface::m_pWidgets[CTouchInterface::WIDGET_CAM_TOGGLE];
-        if (widget && widget->GetEnabled())
-            return widget;
-
-        widget = CTouchInterface::m_pWidgets[CTouchInterface::WIDGET_LOOK];
-        if (widget && widget->GetEnabled())
-            return widget;
-
-        return nullptr;
+        const CTouchInterface::WidgetIDs candidates[] = {
+            CTouchInterface::WIDGET_LOOK,
+            CTouchInterface::WIDGET_SHOOT_LOOK,
+            CTouchInterface::WIDGET_CAM_TOGGLE
+        };
+        for (const auto id : candidates)
+        {
+            CWidget* widget = CTouchInterface::m_pWidgets[id];
+            if (widget && widget->GetEnabled())
+                return { widget, id };
+        }
+        return { nullptr, CTouchInterface::WIDGET_LOOK };
     }
 
     bool IsPlayerInVehicle()
@@ -367,62 +357,38 @@ namespace
         return player != nullptr && player->bInVehicle;
     }
 
-    void LoadArrowTextures(CWidget* cameraWidget)
+    bool AttachMobileTexture(CSprite2d& sprite, const char* textureName)
     {
-        if (g_arrowTexture == 1 && !g_customArrowTried)
-        {
-            g_customArrowTried = true;
-            char path[512] = {};
-            if (aml && aml->GetConfigPath())
-            {
-                std::snprintf(path, sizeof(path), "%s/Arrow.png", aml->GetConfigPath());
-                if (aml->FileExists(path))
-                {
-                    // SetTexture expects a GTA texture name, not a loose PNG filename.
-                    // Decode the PNG directly through RenderWare and attach the resulting texture.
-                    g_customArrow.m_pTexture = TextureUtils::LoadPNG(path, "BetterCameraArrow");
-                    g_customArrowReady = g_customArrow.m_pTexture != nullptr;
-                }
-            }
-
-            if (g_customArrowReady)
-                logger->Info("Custom Arrow.png loaded through RenderWare PNG loader");
-            else
-                logger->Print(LogP_Warn, "Arrow.png could not be decoded; falling back to TvArrow textures");
-        }
-
-        if ((g_arrowTexture == 1 && g_customArrowReady) || g_arrowTexturesReady || !cameraWidget)
-            return;
-
-        // Original arrows are resolved through GTA's loaded touch/mobile texture database.
-        cameraWidget->SetTexture(g_arrowLeft, const_cast<char*>("TVArrow_Left"), true);
-        cameraWidget->SetTexture(g_arrowRight, const_cast<char*>("TVArrow_Right"), true);
-
-        g_arrowLeftReady = g_arrowLeft.m_pTexture != nullptr;
-        g_arrowRightReady = g_arrowRight.m_pTexture != nullptr;
-        g_arrowTexturesReady = g_arrowLeftReady && g_arrowRightReady;
-
-        logger->Info("TvArrow texture lookup: TVArrow_Left=%d TVArrow_Right=%d",
-            g_arrowLeftReady ? 1 : 0, g_arrowRightReady ? 1 : 0);
+        if (sprite.m_pTexture)
+            sprite.Delete();
+        RwTexture* texture = TextureDatabaseRuntime::GetTexture(textureName);
+        if (!texture)
+            return false;
+        sprite.m_pTexture = RwTextureAddRef(texture);
+        return true;
     }
 
-    void DrawCustomArrow(bool flipHorizontal, float x, float centerY, float size, const CRGBA& color)
+    void LoadArrowTextures()
     {
-        const float halfSize = size * 0.5f;
-        const CRect rect(x, centerY - halfSize, x + size, centerY + halfSize);
+        if (g_arrowTexturesAttempted)
+            return;
+        g_arrowTexturesAttempted = true;
+        g_tvArrowReady = AttachMobileTexture(g_tvArrow, "TvArrow");
+        g_arrowPngReady = AttachMobileTexture(g_arrowPng, "Arrow.png");
+        if (!g_arrowPngReady)
+            g_arrowPngReady = AttachMobileTexture(g_arrowPng, "Arrow");
+        logger->Info("Mobile texdb arrows loaded: TvArrow=%d Arrow.png=%d",
+            g_tvArrowReady ? 1 : 0, g_arrowPngReady ? 1 : 0);
+        if (!g_tvArrowReady || !g_arrowPngReady)
+            logger->Print(LogP_Warn, "One or more BetterCamera arrow textures were not found in the loaded mobile texture databases");
+    }
+
+    void DrawArrowSprite(CSprite2d& sprite, bool flipHorizontal, const CRect& rect, const CRGBA& color)
+    {
         if (flipHorizontal)
-        {
-            // Arrow.png points right. Reverse its U coordinates for the left indicator.
-            g_customArrow.Draw(rect, color,
-                1.0f, 0.0f, 0.0f, 0.0f,
-                1.0f, 1.0f, 0.0f, 1.0f);
-        }
+            sprite.Draw(rect, color, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f);
         else
-        {
-            g_customArrow.Draw(rect, color,
-                0.0f, 0.0f, 1.0f, 0.0f,
-                0.0f, 1.0f, 1.0f, 1.0f);
-        }
+            sprite.Draw(rect, color, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f);
     }
 
     bool IsCameraSwipeLeft(CWidget* cameraWidget)
@@ -454,12 +420,19 @@ namespace
     }
 }
 
+DECL_HOOK(void, CTouchInterface__LoadAllTextureDBs)
+{
+    CTouchInterface__LoadAllTextureDBs();
+    LoadArrowTextures();
+}
+
 // Track the camera widget's initial touch slot and its release event.
 DECL_HOOK(void, CTouchInterface__Update)
 {
     CTouchInterface__Update();
 
-    CWidget* cameraWidget = GetVehicleSwipeWidget();
+    const VehicleSwipeWidget swipeWidget = GetVehicleSwipeWidget();
+    CWidget* cameraWidget = swipeWidget.widget;
     if (!IsPlayerInVehicle() || !cameraWidget)
     {
         g_holdLookLeft = false;
@@ -542,8 +515,7 @@ DECL_HOOK(void, CTouchInterface__Update)
     CVector2D releasePosition;
     const bool touchReleased = (g_modeSwipe == 0)
         ? (!ownsTouch && g_cameraTouchActive)
-        : CTouchInterface::IsReleased(
-              CTouchInterface::WIDGET_CAM_TOGGLE, &releasePosition, 0);
+        : CTouchInterface::IsReleased(swipeWidget.id, &releasePosition, 0);
 
     if (touchReleased)
     {
@@ -595,11 +567,12 @@ DECL_HOOK(void, CTouchInterface__DrawAll, bool enabled)
     if (!enabled || (!showLeftArrow && !showRightArrow))
         return;
 
-    CWidget* cameraWidget = GetVehicleSwipeWidget();
+    const VehicleSwipeWidget swipeWidget = GetVehicleSwipeWidget();
+    CWidget* cameraWidget = swipeWidget.widget;
     if (!cameraWidget)
         return;
 
-    LoadArrowTextures(cameraWidget);
+    LoadArrowTextures();
 
     const CRect& bounds = cameraWidget->m_RectScreen;
     const float centerY = (bounds.top + bounds.bottom) * 0.5f;
@@ -609,28 +582,23 @@ DECL_HOOK(void, CTouchInterface__DrawAll, bool enabled)
     const float gap = g_arrowOffset;
     const CRGBA arrowColor(255, 255, 255, static_cast<unsigned char>(g_arrowOpacity));
 
-    if (g_arrowTexture == 1 && g_customArrowReady)
-    {
-        if (showLeftArrow)
-        {
-            const float x = centerX - halfButtonWidth - gap - arrowSize;
-            DrawCustomArrow(true, x, centerY, arrowSize, arrowColor);
-        }
-        else if (showRightArrow)
-        {
-            const float x = centerX + halfButtonWidth + gap;
-            DrawCustomArrow(false, x, centerY, arrowSize, arrowColor);
-        }
-    }
-    else if (showLeftArrow && g_arrowLeftReady)
+    CSprite2d* activeArrow = g_arrowTexture == 1
+        ? (g_arrowPngReady ? &g_arrowPng : (g_tvArrowReady ? &g_tvArrow : nullptr))
+        : (g_tvArrowReady ? &g_tvArrow : (g_arrowPngReady ? &g_arrowPng : nullptr));
+    if (!activeArrow)
+        return;
+
+    if (showLeftArrow)
     {
         const float x = centerX - halfButtonWidth - gap - arrowSize;
-        g_arrowLeft.Draw(x, centerY - arrowSize * 0.5f, arrowSize, arrowSize, arrowColor);
+        const CRect rect(x, centerY - arrowSize * 0.5f, x + arrowSize, centerY + arrowSize * 0.5f);
+        DrawArrowSprite(*activeArrow, true, rect, arrowColor);
     }
-    else if (showRightArrow && g_arrowRightReady)
+    else if (showRightArrow)
     {
         const float x = centerX + halfButtonWidth + gap;
-        g_arrowRight.Draw(x, centerY - arrowSize * 0.5f, arrowSize, arrowSize, arrowColor);
+        const CRect rect(x, centerY - arrowSize * 0.5f, x + arrowSize, centerY + arrowSize * 0.5f);
+        DrawArrowSprite(*activeArrow, false, rect, arrowColor);
     }
 }
 
@@ -671,9 +639,10 @@ ON_MOD_LOAD()
 
     HOOK(CTouchInterface__Update, CTouchInterface::Update);
     HOOK(CTouchInterface__DrawAll, CTouchInterface::DrawAll);
+    HOOK(CTouchInterface__LoadAllTextureDBs, CTouchInterface::LoadAllTextureDBs);
     HOOKSYM(CPad__GetLookLeft, aml->GetLibHandle("libGTASA.so"), "_ZN4CPad11GetLookLeftEb");
     HOOKSYM(CPad__GetLookRight, aml->GetLibHandle("libGTASA.so"), "_ZN4CPad12GetLookRightEb");
 
-    logger->Info("BetterCamera 1.1.0 loaded. VehicleScope=all-native-camera-widget-vehicles Invert=%d ModeSwipe=%d ArrowTexture=%d SAUtils=%d SwipeDistance=%.1f DelayHold=%d ArrowOffset=%.1f ArrowSize=%.1f ArrowOpacity=%d",
+    logger->Info("BetterCamera 1.1.2 loaded. VehicleScope=all-native-camera-widget-vehicles Invert=%d ModeSwipe=%d ArrowTexture=%d SAUtils=%d SwipeDistance=%.1f DelayHold=%d ArrowOffset=%.1f ArrowSize=%.1f ArrowOpacity=%d",
         g_invertSwipeCam ? 1 : 0, g_modeSwipe, g_arrowTexture, g_sautils ? 1 : 0, g_swipeDistance, g_delayHoldMs, g_arrowOffset, g_arrowSize, g_arrowOpacity);
 }

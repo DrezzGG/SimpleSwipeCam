@@ -1,20 +1,20 @@
-# BetterCamera 1.1.1
+# BetterCamera 1.1.2
 
 BetterCamera is an open-source Android Mod Loader (AML) plugin for **Grand Theft Auto: San Andreas – Mobile**. It adds left/right swipe camera control to the game's existing vehicle camera button without creating an additional touch control.
 
 ## Features
 
-Version: **1.1.1**, renamed from SwipeCam.
+Version: **1.1.2**, renamed from SwipeCam.
 
-- Swipe left or right on the existing vehicle camera button to control the camera.
+- Swipe left or right on the active camera-look region; the vehicle camera button is a fallback.
 - **HOLD mode:** camera look remains active while the camera button is held.
 - **SWIPE mode:** keeps the reached camera angle after the finger is released.
 - Optional release delay for HOLD mode only.
 - Configurable swipe distance, arrow position, arrow size, and arrow opacity.
 - Optional camera direction inversion.
-- Two arrow texture choices: `TvArrow` (original GTA SA) or `Arrow` (custom PNG).
-- The custom `Arrow.png` is flipped horizontally for the left indicator, so one image serves both directions.
-- No vehicle-model or vehicle-class whitelist. Swipe is handled through GTA's native camera-toggle widget for player vehicles where that widget is available.
+- Two arrow texture choices: `TvArrow` or `Arrow.png`, both resolved from GTA's loaded mobile texture database.
+- Both textures are loaded once after GTA loads its touch texture databases, retained for the session, and switched instantly from SAUtils.
+- Uses the native look region first, then shoot-look and camera-toggle fallbacks for differing vehicle layouts.
 - 32-bit and 64-bit Android AML libraries.
 
 ## Arrow Textures
@@ -23,10 +23,10 @@ Set `Arrow Texture` in the configuration:
 
 | Value | Texture |
 |---:|---|
-| `0` | `TvArrow`: original GTA SA textures `TVArrow_Left` and `TVArrow_Right`. |
-| `1` | `Arrow`: custom `Arrow.png`; the right-facing image is mirrored for left. |
+| `0` | `TvArrow`: looked up directly in the loaded mobile texture database. |
+| `1` | `Arrow.png`: looked up by its texture-database key; `Arrow` is tried if the extension is omitted. |
 
-When using `Arrow Texture = 1`, copy `Arrow.png` into the same AML config directory as `net.drezz.bettercamera.ini`. If the custom image is missing or cannot be decoded, BetterCamera falls back to `TvArrow`.
+Both entries must exist in the loaded mobile texture database. BetterCamera does not decode a loose PNG from the AML config directory. If one entry is missing, it logs a warning and uses the other loaded texture.
 
 The custom image is also included as a separate `Arrow.png` release asset.
 
@@ -49,7 +49,7 @@ If the file does not exist, BetterCamera generates it with the default template.
 | `Mode Swipe` | `1` | `0` = HOLD, `1` = SWIPE. |
 | `Swipe Distance` | `60` | Horizontal movement threshold in pixels. |
 | `Delay Hold` | `0` | HOLD release delay in milliseconds. `0` disables the delay. |
-| `Arrow Texture` | `0` | `0` = `TvArrow`, `1` = `Arrow`. |
+| `Arrow Texture` | `0` | `0` = `TvArrow`, `1` = `Arrow.png`. |
 | `Arrow Offset` | `30` | Distance between the camera button and the arrow. |
 | `Arrow Size` | `55` | Arrow size. |
 | `Arrow Opacity` | `100` | Arrow opacity from `0` to `255`. |
@@ -58,7 +58,7 @@ The settings are also available in SAUtils. `Delay Hold` remains INI-only and ap
 
 ## Vehicle Compatibility
 
-BetterCamera does not filter by vehicle model or class. It uses the native camera-toggle widget and the player's in-vehicle state, so the swipe logic applies to any vehicle using that camera widget. Actual availability of the camera control is determined by the game UI for the current vehicle.
+BetterCamera does not filter by vehicle model or class. It selects the enabled native look region first, then shoot-look and camera-toggle widgets. Aircraft layouts are routed through the look region; each vehicle layout still needs in-game verification.
 
 ## Requirements
 
@@ -71,7 +71,7 @@ BetterCamera does not filter by vehicle model or class. It uses the native camer
 1. Download the matching library from the [latest release](https://github.com/DrezzGG/SimpleSwipeCam/releases/latest).
 2. Install `libBetterCamera32.so` for **armeabi-v7a (32-bit)** or `libBetterCamera64.so` for **arm64-v8a (64-bit)** using AML.
 3. Launch the game. AML's config directory receives `net.drezz.bettercamera.ini` automatically if it does not already exist.
-4. To use the custom arrow, copy `Arrow.png` into the same directory as the INI and set `Arrow Texture = 1` (Arrow).
+4. To use the custom arrow, set `Arrow Texture = 1` to select the `Arrow.png` mobile texture-database entry.
 
 ## Build
 

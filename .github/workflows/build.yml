@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - 'fix/**'
     tags:
       - "v*"
   workflow_dispatch:
@@ -11,7 +12,7 @@ on:
       release_version:
         description: "Release tag to publish (for example v1.1.1)"
         required: true
-        default: "v1.1.1"
+        default: "v1.1.2"
         type: string
 
 permissions:
@@ -30,6 +31,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && 'main' || github.ref }}
+      - name: Run source regression checks
+        run: python3 tests/test_source_regressions.py
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -69,7 +72,7 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: BetterCamera-1.1.1-Android
+          name: BetterCamera-1.1.2-Android
           path: |
             artifacts/libBetterCamera32.so
             artifacts/libBetterCamera64.so
@@ -84,15 +87,15 @@ jobs:
           target_commitish: main
           name: BetterCamera ${{ github.event_name == 'workflow_dispatch' && inputs.release_version || github.ref_name }}
           body: |
-            ## BetterCamera 1.1.1
+            ## BetterCamera 1.1.2
 
             ### Updates
             - Renamed the plugin from SwipeCam to BetterCamera.
-            - Added selectable arrow textures: TvArrow (original GTA SA) or Arrow (custom PNG).
-            - Arrow.png is loaded with RenderWare's PNG decoder and mirrored horizontally for the left indicator.
+            - Load and retain TvArrow and Arrow.png from the loaded mobile texture database; SAUtils switches the active sprite without reloading.
+            - Arrow.png is resolved by its mobile texture-database key (with Arrow as a no-extension fallback).
             - Added the complete default BetterCamera INI template; it is generated only when the config does not exist.
             - Existing config files are preserved and are not rewritten during startup.
-            - Removed vehicle model/class filtering; swipe uses the game's native camera-toggle widget for player vehicles where available.
+            - Prioritize the native look region for camera swipe, with shoot-look and camera-toggle fallbacks.
             - Preserved HOLD and SWIPE behavior.
 
             ### Included assets
