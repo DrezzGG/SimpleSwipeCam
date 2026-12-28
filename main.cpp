@@ -15,7 +15,7 @@
 #include <cstdlib>
 #include <string>
 
-MYMOD(net.drezz.bettercamera, BetterCamera, 1.1.0, Drezz)
+MYMOD(net.drezz.bettercamera, BetterCamera, 1.1.1, Drezz)
 Config* cfg = nullptr;
 
 BEGIN_DEPLIST()
