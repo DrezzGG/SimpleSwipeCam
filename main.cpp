@@ -17,7 +17,7 @@
 #include <cstdlib>
 #include <string>
 
-MYMOD(net.drezz.bettercamera, BetterCamera, 1.1.4, Drezz)
+MYMOD(net.drezz.bettercamera, BetterCamera, 1.1.5, Drezz)
 Config* cfg = nullptr;
 
 BEGIN_DEPLIST()
@@ -375,6 +375,7 @@ namespace
         // The mobile database is registered by CTouchInterface::CreateAll().
         const bool oldLeft = g_tvArrowLeftReady;
         const bool oldRight = g_tvArrowRightReady;
+        const bool oldCustom = g_arrowPngReady;
 
         if (!g_tvArrowLeftReady)
             g_tvArrowLeftReady = AttachMobileTexture(g_tvArrowLeft, "TVArrow_Left");
@@ -394,7 +395,7 @@ namespace
             }
         }
 
-        if (oldLeft != g_tvArrowLeftReady || oldRight != g_tvArrowRightReady || g_arrowPngReady)
+        if (oldLeft != g_tvArrowLeftReady || oldRight != g_tvArrowRightReady || oldCustom != g_arrowPngReady)
             logger->Info("Arrow textures: TVArrow_Left=%d TVArrow_Right=%d Arrow.png=%d",
                 g_tvArrowLeftReady ? 1 : 0, g_tvArrowRightReady ? 1 : 0, g_arrowPngReady ? 1 : 0);
     }
@@ -663,6 +664,6 @@ ON_MOD_LOAD()
     HOOKSYM(CPad__GetLookLeft, aml->GetLibHandle("libGTASA.so"), "_ZN4CPad11GetLookLeftEb");
     HOOKSYM(CPad__GetLookRight, aml->GetLibHandle("libGTASA.so"), "_ZN4CPad12GetLookRightEb");
 
-    logger->Info("BetterCamera 1.1.4 loaded. VehicleScope=original-1.1.0-camera-toggle Invert=%d ModeSwipe=%d ArrowTexture=%d SAUtils=%d SwipeDistance=%.1f DelayHold=%d ArrowOffset=%.1f ArrowSize=%.1f ArrowOpacity=%d",
+    logger->Info("BetterCamera 1.1.5 loaded. VehicleScope=original-1.1.0-camera-toggle Invert=%d ModeSwipe=%d ArrowTexture=%d SAUtils=%d SwipeDistance=%.1f DelayHold=%d ArrowOffset=%.1f ArrowSize=%.1f ArrowOpacity=%d",
         g_invertSwipeCam ? 1 : 0, g_modeSwipe, g_arrowTexture, g_sautils ? 1 : 0, g_swipeDistance, g_delayHoldMs, g_arrowOffset, g_arrowSize, g_arrowOpacity);
 }
