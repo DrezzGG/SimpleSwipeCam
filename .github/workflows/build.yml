@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Release tag to publish (for example v1.1.1)"
+        description: "Release tag to publish (for example v1.1.3)"
         required: true
-        default: "v1.1.2"
+        default: "v1.1.3"
         type: string
 
 permissions:
@@ -72,7 +72,7 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: BetterCamera-1.1.2-Android
+          name: BetterCamera-1.1.3-Android
           path: |
             artifacts/libBetterCamera32.so
             artifacts/libBetterCamera64.so
@@ -87,12 +87,12 @@ jobs:
           target_commitish: main
           name: BetterCamera ${{ github.event_name == 'workflow_dispatch' && inputs.release_version || github.ref_name }}
           body: |
-            ## BetterCamera 1.1.2
+            ## BetterCamera 1.1.3
 
             ### Updates
             - Renamed the plugin from SwipeCam to BetterCamera.
-            - Load and retain TvArrow and Arrow.png from the loaded mobile texture database; SAUtils switches the active sprite without reloading.
-            - Arrow.png is resolved by its mobile texture-database key (with Arrow as a no-extension fallback).
+            - Use GTA's actual TVArrow_Left and TVArrow_Right native texture keys; retry missing texture lookups and fall back to native arrows when Arrow.png is unavailable.
+            - Arrow.png remains an optional texture-database entry; it is not assumed to be part of the base game.
             - Added the complete default BetterCamera INI template; it is generated only when the config does not exist.
             - Existing config files are preserved and are not rewritten during startup.
             - Prioritize the native look region for camera swipe, with shoot-look and camera-toggle fallbacks.
