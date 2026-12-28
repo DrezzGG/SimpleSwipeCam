@@ -13,7 +13,7 @@ Version: **1.1.4**, renamed from SwipeCam.
 - Configurable swipe distance, arrow position, arrow size, and arrow opacity.
 - Optional camera direction inversion.
 - Native arrows use GTA's actual `TVArrow_Left` and `TVArrow_Right` texture-database keys; optional `Arrow.png` is used when that key exists.
-- Directional native textures are retained separately. Missing lookups are retried after texture databases become available; a missing custom texture falls back to the native directional arrows.
+- Directional native textures are retained separately. BetterCamera loads them after GTA's `CTouchInterface::CreateAll()` registers the `mobile` texture database, then retries missing lookups during drawing; a missing custom texture falls back to the native directional arrows.
 - Keeps the original camera-toggle widget target; does not add alternate look-widget routing for aircraft.
 - 32-bit and 64-bit Android AML libraries.
 
