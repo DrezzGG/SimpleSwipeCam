@@ -9,7 +9,11 @@ def section(start, end):
 assert 'cameraWidget->SetTexture(g_tvArrowLeft, const_cast<char*>("TVArrow_Left"), true);' in code
 assert 'cameraWidget->SetTexture(g_tvArrowRight, const_cast<char*>("TVArrow_Right"), true);' in code
 assert 'TextureUtils::LoadPNG(path, "BetterCameraArrow")' in code
+assert "Arrow.png found: path=%s; starting PNG decode" in code
+assert "Arrow.png decode result: texture=%p raster=%p ready=%d" in code
+assert "Arrow.png not found at AML config path: %s" in code
 assert "g_arrowPng.m_pTexture = g_arrowPngTexture;" in code
+assert "Arrow sprite attached: spriteTexture=%p loadedTexture=%p raster=%p" in code
 assert "g_arrowPng.SetTexture(path);" not in code
 assert "g_arrowPng.SetTexture(\"BetterCameraArrow\")" not in code
 assert 'std::snprintf(path, sizeof(path), "%s/Arrow.png", aml->GetConfigPath())' in code
