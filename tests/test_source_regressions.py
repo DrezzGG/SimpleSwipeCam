@@ -8,7 +8,10 @@ def section(start, end):
 
 assert 'cameraWidget->SetTexture(g_tvArrowLeft, const_cast<char*>("TVArrow_Left"), true);' in code
 assert 'cameraWidget->SetTexture(g_tvArrowRight, const_cast<char*>("TVArrow_Right"), true);' in code
-assert "g_arrowPng.SetTexture(path);" in code
+assert 'TextureUtils::LoadPNG(path, "BetterCameraArrow")' in code
+assert "g_arrowPng.m_pTexture = g_arrowPngTexture;" in code
+assert "g_arrowPng.SetTexture(path);" not in code
+assert "g_arrowPng.SetTexture(\"BetterCameraArrow\")" not in code
 assert 'std::snprintf(path, sizeof(path), "%s/Arrow.png", aml->GetConfigPath())' in code
 assert "AddSliderItem(SetType_Mods, \"Arrow Opacity\", g_arrowOpacity, 0, 100" in code
 assert "(g_arrowOpacity * 255 + 50) / 100" in code
@@ -21,7 +24,10 @@ assert "CTouchInterface__LoadAllTextureDBs" not in code
 
 selection = section("void OnArrowTextureChanged(", "void RegisterSautilsSettings()")
 assert 'SaveIntConfig("Arrow Texture", g_arrowTexture);' in selection
+assert "g_appliedArrowTexture = -1;" in selection
 assert "ResetArrowTextures" not in selection
+assert "Arrow selected but Arrow.png texture is unavailable; TvArrow fallback is disabled" in code
+assert "g_appliedArrowTexture == g_arrowTexture" in code
 assert 'static const char* textures[] = { "TvArrow", "Arrow" };' in code
 
 routing = section("VehicleSwipeWidget GetVehicleSwipeWidget()", "bool IsPlayerInVehicle()")
