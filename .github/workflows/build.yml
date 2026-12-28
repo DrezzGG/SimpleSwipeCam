@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Release tag to publish (for example v1.1.6)"
+        description: "Release tag to publish (for example v1.1.7)"
         required: true
-        default: "v1.1.6"
+        default: "v1.1.7"
         type: string
 
 permissions:
@@ -72,7 +72,7 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: BetterCamera-1.1.6-Android
+          name: BetterCamera-1.1.7-Android
           path: |
             artifacts/libBetterCamera32.so
             artifacts/libBetterCamera64.so
@@ -87,10 +87,10 @@ jobs:
           target_commitish: main
           name: BetterCamera ${{ github.event_name == 'workflow_dispatch' && inputs.release_version || github.ref_name }}
           body: |
-            ## BetterCamera 1.1.6
+            ## BetterCamera 1.1.7
 
             - Restore native TVArrow loading through GTA's CWidget::SetTexture path, matching the working 1.1.0 implementation.
-            - Keep custom Arrow.png loading through the PNG decoder from the AML config directory.
+            - Keep custom Arrow.png loading through the CSprite2d::SetTexture() from the AML config directory.
             - Simplify the SAUtils texture option label from Arrow.png to Arrow.
 
             ### Updates
