@@ -16,7 +16,7 @@
 #include <cstdlib>
 #include <string>
 
-MYMOD(net.drezz.bettercamera, BetterCamera, 1.1.2, Drezz)
+MYMOD(net.drezz.bettercamera, BetterCamera, 1.1.3, Drezz)
 Config* cfg = nullptr;
 
 BEGIN_DEPLIST()
@@ -259,8 +259,8 @@ namespace
     bool g_swipeArrowLatchedRight = false;
     bool g_holdLookLeft = false;
     bool g_holdLookRight = false;
-    bool g_arrowTexturesAttempted = false;
-    bool g_tvArrowReady = false;
+    bool g_tvArrowLeftReady = false;
+    bool g_tvArrowRightReady = false;
     bool g_arrowPngReady = false;
     float g_swipeDistance = 60.0f;
     float g_arrowOffset = 30.0f;
@@ -270,7 +270,8 @@ namespace
     int g_delayHoldMs = 0;
     bool g_holdReturnPending = false;
     std::chrono::steady_clock::time_point g_holdReturnDeadline;
-    CSprite2d g_tvArrow;
+    CSprite2d g_tvArrowLeft;
+    CSprite2d g_tvArrowRight;
     CSprite2d g_arrowPng;
     unsigned int g_swipeLeftCount = 0;
     unsigned int g_swipeRightCount = 0;
@@ -370,17 +371,26 @@ namespace
 
     void LoadArrowTextures()
     {
-        if (g_arrowTexturesAttempted)
-            return;
-        g_arrowTexturesAttempted = true;
-        g_tvArrowReady = AttachMobileTexture(g_tvArrow, "TvArrow");
-        g_arrowPngReady = AttachMobileTexture(g_arrowPng, "Arrow.png");
+        // GTA SA Mobile names these as two directional textures, not one "TvArrow".
+        // Retry missing entries because the hook may run before every DB is registered.
+        const bool oldLeft = g_tvArrowLeftReady;
+        const bool oldRight = g_tvArrowRightReady;
+        const bool oldCustom = g_arrowPngReady;
+
+        if (!g_tvArrowLeftReady)
+            g_tvArrowLeftReady = AttachMobileTexture(g_tvArrowLeft, "TVArrow_Left");
+        if (!g_tvArrowRightReady)
+            g_tvArrowRightReady = AttachMobileTexture(g_tvArrowRight, "TVArrow_Right");
         if (!g_arrowPngReady)
-            g_arrowPngReady = AttachMobileTexture(g_arrowPng, "Arrow");
-        logger->Info("Mobile texdb arrows loaded: TvArrow=%d Arrow.png=%d",
-            g_tvArrowReady ? 1 : 0, g_arrowPngReady ? 1 : 0);
-        if (!g_tvArrowReady || !g_arrowPngReady)
-            logger->Print(LogP_Warn, "One or more BetterCamera arrow textures were not found in the loaded mobile texture databases");
+        {
+            g_arrowPngReady = AttachMobileTexture(g_arrowPng, "Arrow.png");
+            if (!g_arrowPngReady)
+                g_arrowPngReady = AttachMobileTexture(g_arrowPng, "Arrow");
+        }
+
+        if (oldLeft != g_tvArrowLeftReady || oldRight != g_tvArrowRightReady || oldCustom != g_arrowPngReady)
+            logger->Info("Mobile texdb arrows: TVArrow_Left=%d TVArrow_Right=%d Arrow.png=%d",
+                g_tvArrowLeftReady ? 1 : 0, g_tvArrowRightReady ? 1 : 0, g_arrowPngReady ? 1 : 0);
     }
 
     void DrawArrowSprite(CSprite2d& sprite, bool flipHorizontal, const CRect& rect, const CRGBA& color)
@@ -582,23 +592,23 @@ DECL_HOOK(void, CTouchInterface__DrawAll, bool enabled)
     const float gap = g_arrowOffset;
     const CRGBA arrowColor(255, 255, 255, static_cast<unsigned char>(g_arrowOpacity));
 
-    CSprite2d* activeArrow = g_arrowTexture == 1
-        ? (g_arrowPngReady ? &g_arrowPng : (g_tvArrowReady ? &g_tvArrow : nullptr))
-        : (g_tvArrowReady ? &g_tvArrow : (g_arrowPngReady ? &g_arrowPng : nullptr));
-    if (!activeArrow)
-        return;
-
     if (showLeftArrow)
     {
         const float x = centerX - halfButtonWidth - gap - arrowSize;
         const CRect rect(x, centerY - arrowSize * 0.5f, x + arrowSize, centerY + arrowSize * 0.5f);
-        DrawArrowSprite(*activeArrow, true, rect, arrowColor);
+        if (g_arrowTexture == 1 && g_arrowPngReady)
+            DrawArrowSprite(g_arrowPng, true, rect, arrowColor);
+        else if (g_tvArrowLeftReady)
+            DrawArrowSprite(g_tvArrowLeft, false, rect, arrowColor);
     }
     else if (showRightArrow)
     {
         const float x = centerX + halfButtonWidth + gap;
         const CRect rect(x, centerY - arrowSize * 0.5f, x + arrowSize, centerY + arrowSize * 0.5f);
-        DrawArrowSprite(*activeArrow, false, rect, arrowColor);
+        if (g_arrowTexture == 1 && g_arrowPngReady)
+            DrawArrowSprite(g_arrowPng, false, rect, arrowColor);
+        else if (g_tvArrowRightReady)
+            DrawArrowSprite(g_tvArrowRight, false, rect, arrowColor);
     }
 }
 
@@ -643,6 +653,6 @@ ON_MOD_LOAD()
     HOOKSYM(CPad__GetLookLeft, aml->GetLibHandle("libGTASA.so"), "_ZN4CPad11GetLookLeftEb");
     HOOKSYM(CPad__GetLookRight, aml->GetLibHandle("libGTASA.so"), "_ZN4CPad12GetLookRightEb");
 
-    logger->Info("BetterCamera 1.1.2 loaded. VehicleScope=all-native-camera-widget-vehicles Invert=%d ModeSwipe=%d ArrowTexture=%d SAUtils=%d SwipeDistance=%.1f DelayHold=%d ArrowOffset=%.1f ArrowSize=%.1f ArrowOpacity=%d",
+    logger->Info("BetterCamera 1.1.3 loaded. VehicleScope=all-native-camera-widget-vehicles Invert=%d ModeSwipe=%d ArrowTexture=%d SAUtils=%d SwipeDistance=%.1f DelayHold=%d ArrowOffset=%.1f ArrowSize=%.1f ArrowOpacity=%d",
         g_invertSwipeCam ? 1 : 0, g_modeSwipe, g_arrowTexture, g_sautils ? 1 : 0, g_swipeDistance, g_delayHoldMs, g_arrowOffset, g_arrowSize, g_arrowOpacity);
 }
