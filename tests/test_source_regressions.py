@@ -8,7 +8,7 @@ def section(start, end):
 
 assert 'cameraWidget->SetTexture(g_tvArrowLeft, const_cast<char*>("TVArrow_Left"), true);' in code
 assert 'cameraWidget->SetTexture(g_tvArrowRight, const_cast<char*>("TVArrow_Right"), true);' in code
-assert "TextureUtils::LoadPNG(path, \"BetterCameraArrow\")" in code
+assert "g_arrowPng.SetTexture(path);" in code
 assert 'std::snprintf(path, sizeof(path), "%s/Arrow.png", aml->GetConfigPath())' in code
 assert "AddSliderItem(SetType_Mods, \"Arrow Opacity\", g_arrowOpacity, 0, 100" in code
 assert "(g_arrowOpacity * 255 + 50) / 100" in code
