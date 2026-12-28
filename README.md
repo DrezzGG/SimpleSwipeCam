@@ -1,10 +1,10 @@
-# BetterCamera 1.1.4
+# BetterCamera 1.1.5
 
 BetterCamera is an open-source Android Mod Loader (AML) plugin for **Grand Theft Auto: San Andreas – Mobile**. It adds left/right swipe camera control to the game's existing vehicle camera button without creating an additional touch control.
 
 ## Features
 
-Version: **1.1.4**, renamed from SwipeCam.
+Version: **1.1.5**, renamed from SwipeCam.
 
 - Swipe left or right on the original GTA camera-toggle widget, matching the working 1.1.0 behavior.
 - **HOLD mode:** camera look remains active while the camera button is held.
@@ -12,7 +12,7 @@ Version: **1.1.4**, renamed from SwipeCam.
 - Optional release delay for HOLD mode only.
 - Configurable swipe distance, arrow position, arrow size, and arrow opacity.
 - Optional camera direction inversion.
-- Native arrows use GTA's actual `TVArrow_Left` and `TVArrow_Right` texture-database keys; optional `Arrow.png` is used when that key exists.
+- Native arrows use GTA's actual `TVArrow_Left` and `TVArrow_Right` texture-database keys. The optional `Arrow.png` is decoded from the AML config directory with the RenderWare PNG loader.
 - Directional native textures are retained separately. BetterCamera loads them after GTA's `CTouchInterface::CreateAll()` registers the `mobile` texture database, then retries missing lookups during drawing; a missing custom texture falls back to the native directional arrows.
 - Keeps the original camera-toggle widget target; does not add alternate look-widget routing for aircraft.
 - 32-bit and 64-bit Android AML libraries.
@@ -24,7 +24,7 @@ Set `Arrow Texture` in the configuration:
 | Value | Texture |
 |---:|---|
 | `0` | Native `TVArrow_Left` / `TVArrow_Right` directional textures. |
-| `1` | `Arrow.png`: looked up by its texture-database key; `Arrow` is tried if the extension is omitted. If unavailable, native directional arrows are used. |
+| `1` | `Arrow.png`: loaded from the AML config directory (`Arrow.png`) using the PNG loader. If unavailable, native directional arrows are used. |
 
 The native directional textures are part of GTA SA Mobile's touch texture set. BetterCamera does not decode a loose PNG from the AML config directory; the custom entry must already be registered in a loaded texture database.
 
@@ -52,7 +52,7 @@ If the file does not exist, BetterCamera generates it with the default template.
 | `Arrow Texture` | `0` | `0` = native TV arrows, `1` = custom `Arrow.png` entry. |
 | `Arrow Offset` | `30` | Distance between the camera button and the arrow. |
 | `Arrow Size` | `55` | Arrow size. |
-| `Arrow Opacity` | `100` | Arrow opacity from `0` to `255`. |
+| `Arrow Opacity` | `100` | Arrow opacity percentage from `0` (transparent) to `100` (fully opaque). |
 
 The settings are also available in SAUtils. `Delay Hold` remains INI-only and applies only to HOLD mode.
 
@@ -71,7 +71,7 @@ BetterCamera retains the original 1.1.0 camera-toggle widget target. No extra sw
 1. Download the matching library from the [latest release](https://github.com/DrezzGG/SimpleSwipeCam/releases/latest).
 2. Install `libBetterCamera32.so` for **armeabi-v7a (32-bit)** or `libBetterCamera64.so` for **arm64-v8a (64-bit)** using AML.
 3. Launch the game. AML's config directory receives `net.drezz.bettercamera.ini` automatically if it does not already exist.
-4. To use a custom arrow, ensure an `Arrow.png` texture-database entry exists, then set `Arrow Texture = 1`; otherwise BetterCamera falls back to GTA's native directional arrows.
+4. To use a custom arrow, place `Arrow.png` in the AML config directory, then set `Arrow Texture = 1`; otherwise BetterCamera falls back to GTA's native directional arrows.
 
 ## Build
 
