@@ -4,6 +4,8 @@
 
 #include <aml-psdk/game_sa/engine/Pad.h>
 #include <aml-psdk/game_sa/other/Widgets.h>
+#include <aml-psdk/game_sa/utils/TextureUtils.h>
+#include <aml-psdk/renderware/RwTexture.h>
 #include <aml-psdk/game_sa/entity/PlayerPed.h>
 #include <aml-psdk/game_sa/entity/Camera.h>
 #include "isautils.h"
@@ -262,6 +264,8 @@ namespace
     bool g_tvArrowRightReady = false;
     bool g_arrowPngReady = false;
     bool g_arrowPngAttempted = false;
+    int g_appliedArrowTexture = -1;
+    bool g_arrowTextureFailureLogged = false;
     float g_swipeDistance = 60.0f;
     float g_arrowOffset = 30.0f;
     float g_arrowSize = 55.0f;
@@ -318,6 +322,8 @@ namespace
     void OnArrowTextureChanged(int, int value, void*)
     {
         g_arrowTexture = value == 1 ? 1 : 0;
+        g_appliedArrowTexture = -1;
+        g_arrowTextureFailureLogged = false;
         SaveIntConfig("Arrow Texture", g_arrowTexture);
     }
 
@@ -382,14 +388,37 @@ namespace
             if (aml->FileExists(path))
             {
                 g_arrowPngAttempted = true;
-                g_arrowPng.SetTexture(path);
-                g_arrowPngReady = g_arrowPng.m_pTexture != nullptr;
+                RwTexture* loaded = TextureUtils::LoadPNG(path, "BetterCameraArrow");
+                if (loaded)
+                {
+                    g_arrowPng.m_pTexture = loaded;
+                    g_arrowPngReady = true;
+                }
             }
         }
 
         if (oldLeft != g_tvArrowLeftReady || oldRight != g_tvArrowRightReady || oldCustom != g_arrowPngReady)
             logger->Info("Arrow textures: TVArrow_Left=%d TVArrow_Right=%d Arrow=%d",
                 g_tvArrowLeftReady ? 1 : 0, g_tvArrowRightReady ? 1 : 0, g_arrowPngReady ? 1 : 0);
+    }
+
+    // Match GInput's live icon-style refresh: remember the applied style and
+    // update the persistent sprite texture only when the SAUtils selection changes.
+    void RefreshArrowTextureSelection()
+    {
+        if (g_appliedArrowTexture == g_arrowTexture)
+            return;
+
+        if (g_arrowTexture == 1 && g_arrowPngReady)
+        {
+            g_arrowPng.SetTexture("BetterCameraArrow");
+            g_arrowPngReady = g_arrowPng.m_pTexture != nullptr;
+        }
+
+        g_appliedArrowTexture = g_arrowTexture;
+        logger->Info("Arrow texture selection refreshed: selected=%s ready=%d",
+            g_arrowTexture == 1 ? "Arrow" : "TvArrow",
+            g_arrowTexture == 1 ? (g_arrowPngReady ? 1 : 0) : 1);
     }
 
     void DrawArrowSprite(CSprite2d& sprite, bool flipHorizontal, const CRect& rect, const CRGBA& color)
@@ -576,6 +605,7 @@ DECL_HOOK(void, CTouchInterface__DrawAll, bool enabled)
         return;
 
     LoadArrowTextures(cameraWidget);
+    RefreshArrowTextureSelection();
 
     const CRect& bounds = cameraWidget->m_RectScreen;
     const float centerY = (bounds.top + bounds.bottom) * 0.5f;
@@ -590,8 +620,16 @@ DECL_HOOK(void, CTouchInterface__DrawAll, bool enabled)
     {
         const float x = centerX - halfButtonWidth - gap - arrowSize;
         const CRect rect(x, centerY - arrowSize * 0.5f, x + arrowSize, centerY + arrowSize * 0.5f);
-        if (g_arrowTexture == 1 && g_arrowPngReady)
-            DrawArrowSprite(g_arrowPng, true, rect, arrowColor);
+        if (g_arrowTexture == 1)
+        {
+            if (g_arrowPngReady)
+                DrawArrowSprite(g_arrowPng, true, rect, arrowColor);
+            else if (!g_arrowTextureFailureLogged)
+            {
+                logger->Print(LogP_Warn, "Arrow selected but Arrow.png texture is unavailable; TvArrow fallback is disabled");
+                g_arrowTextureFailureLogged = true;
+            }
+        }
         else if (g_tvArrowLeftReady)
             DrawArrowSprite(g_tvArrowLeft, false, rect, arrowColor);
     }
@@ -599,8 +637,16 @@ DECL_HOOK(void, CTouchInterface__DrawAll, bool enabled)
     {
         const float x = centerX + halfButtonWidth + gap;
         const CRect rect(x, centerY - arrowSize * 0.5f, x + arrowSize, centerY + arrowSize * 0.5f);
-        if (g_arrowTexture == 1 && g_arrowPngReady)
-            DrawArrowSprite(g_arrowPng, false, rect, arrowColor);
+        if (g_arrowTexture == 1)
+        {
+            if (g_arrowPngReady)
+                DrawArrowSprite(g_arrowPng, false, rect, arrowColor);
+            else if (!g_arrowTextureFailureLogged)
+            {
+                logger->Print(LogP_Warn, "Arrow selected but Arrow.png texture is unavailable; TvArrow fallback is disabled");
+                g_arrowTextureFailureLogged = true;
+            }
+        }
         else if (g_tvArrowRightReady)
             DrawArrowSprite(g_tvArrowRight, false, rect, arrowColor);
     }
