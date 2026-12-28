@@ -6,7 +6,6 @@
 #include <aml-psdk/game_sa/other/Widgets.h>
 #include <aml-psdk/game_sa/entity/PlayerPed.h>
 #include <aml-psdk/game_sa/entity/Camera.h>
-#include <aml-psdk/game_sa/utils/TextureUtils.h>
 #include "isautils.h"
 #include <chrono>
 #include <cmath>
@@ -15,7 +14,7 @@
 #include <cstdlib>
 #include <string>
 
-MYMOD(net.drezz.bettercamera, BetterCamera, 1.1.6, Drezz)
+MYMOD(net.drezz.bettercamera, BetterCamera, 1.1.7, Drezz)
 Config* cfg = nullptr;
 
 BEGIN_DEPLIST()
@@ -383,7 +382,7 @@ namespace
             if (aml->FileExists(path))
             {
                 g_arrowPngAttempted = true;
-                g_arrowPng.m_pTexture = TextureUtils::LoadPNG(path, "BetterCameraArrow");
+                g_arrowPng.SetTexture(path);
                 g_arrowPngReady = g_arrowPng.m_pTexture != nullptr;
             }
         }
@@ -647,6 +646,6 @@ ON_MOD_LOAD()
     HOOKSYM(CPad__GetLookLeft, aml->GetLibHandle("libGTASA.so"), "_ZN4CPad11GetLookLeftEb");
     HOOKSYM(CPad__GetLookRight, aml->GetLibHandle("libGTASA.so"), "_ZN4CPad12GetLookRightEb");
 
-    logger->Info("BetterCamera 1.1.6 loaded. VehicleScope=original-1.1.0-camera-toggle Invert=%d ModeSwipe=%d ArrowTexture=%d SAUtils=%d SwipeDistance=%.1f DelayHold=%d ArrowOffset=%.1f ArrowSize=%.1f ArrowOpacity=%d",
+    logger->Info("BetterCamera 1.1.7 loaded. VehicleScope=original-1.1.0-camera-toggle Invert=%d ModeSwipe=%d ArrowTexture=%d SAUtils=%d SwipeDistance=%.1f DelayHold=%d ArrowOffset=%.1f ArrowSize=%.1f ArrowOpacity=%d",
         g_invertSwipeCam ? 1 : 0, g_modeSwipe, g_arrowTexture, g_sautils ? 1 : 0, g_swipeDistance, g_delayHoldMs, g_arrowOffset, g_arrowSize, g_arrowOpacity);
 }
