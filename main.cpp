@@ -6,9 +6,7 @@
 #include <aml-psdk/game_sa/other/Widgets.h>
 #include <aml-psdk/game_sa/entity/PlayerPed.h>
 #include <aml-psdk/game_sa/entity/Camera.h>
-#include <aml-psdk/game_sa/other/TextureDatabase.h>
 #include <aml-psdk/game_sa/utils/TextureUtils.h>
-#include <aml-psdk/renderware/RwTexture.h>
 #include "isautils.h"
 #include <chrono>
 #include <cmath>
@@ -17,7 +15,7 @@
 #include <cstdlib>
 #include <string>
 
-MYMOD(net.drezz.bettercamera, BetterCamera, 1.1.5, Drezz)
+MYMOD(net.drezz.bettercamera, BetterCamera, 1.1.6, Drezz)
 Config* cfg = nullptr;
 
 BEGIN_DEPLIST()
@@ -48,7 +46,7 @@ namespace
         "Delay Hold = 0\n\n\n"
         "; Arrow Texture\n"
         "; 0 = TvArrow\n"
-        "; 1 = Arrow.png\n"
+        "; 1 = Arrow\n"
         "Arrow Texture = 0\n\n\n"
         "; Arrow Appearance\n"
         "Arrow Offset = 30\n"
@@ -330,7 +328,7 @@ namespace
         if (!g_sautils) { logger->Info("SAUtils unavailable; menu settings skipped"); return; }
         static const char* onOff[] = { "OFF", "ON" };
         static const char* modes[] = { "HOLD", "SWIPE" };
-        static const char* textures[] = { "TvArrow", "Arrow.png" };
+        static const char* textures[] = { "TvArrow", "Arrow" };
         g_sautils->AddClickableItem(SetType_Mods, "Invert Camera Swipe", g_invertSwipeCam ? 1 : 0, 0, 1, onOff, OnInvertChanged, nullptr);
         g_sautils->AddClickableItem(SetType_Mods, "Mode Camera Swipe", g_modeSwipe, 0, 1, modes, OnModeSwipeChanged, nullptr);
         g_sautils->AddClickableItem(SetType_Mods, "Arrow Texture", g_arrowTexture, 0, 1, textures, OnArrowTextureChanged, nullptr);
@@ -358,31 +356,26 @@ namespace
         return player != nullptr && player->bInVehicle;
     }
 
-    bool AttachMobileTexture(CSprite2d& sprite, const char* textureName)
+    void LoadArrowTextures(CWidget* cameraWidget)
     {
-        if (sprite.m_pTexture)
-            sprite.Delete();
-        RwTexture* texture = TextureDatabaseRuntime::GetTexture(textureName);
-        if (!texture)
-            return false;
-        sprite.m_pTexture = RwTextureAddRef(texture);
-        return true;
-    }
-
-    void LoadArrowTextures()
-    {
-        // GTA SA Mobile names these as two directional textures, not one "TvArrow".
-        // The mobile database is registered by CTouchInterface::CreateAll().
+        // Use the native CWidget::SetTexture path from the working 1.1.0 code.
+        // Directly attaching texdb pointers did not reliably render the sprites.
         const bool oldLeft = g_tvArrowLeftReady;
         const bool oldRight = g_tvArrowRightReady;
         const bool oldCustom = g_arrowPngReady;
 
-        if (!g_tvArrowLeftReady)
-            g_tvArrowLeftReady = AttachMobileTexture(g_tvArrowLeft, "TVArrow_Left");
-        if (!g_tvArrowRightReady)
-            g_tvArrowRightReady = AttachMobileTexture(g_tvArrowRight, "TVArrow_Right");
+        if (cameraWidget && !g_tvArrowLeftReady)
+        {
+            cameraWidget->SetTexture(g_tvArrowLeft, const_cast<char*>("TVArrow_Left"), true);
+            g_tvArrowLeftReady = g_tvArrowLeft.m_pTexture != nullptr;
+        }
+        if (cameraWidget && !g_tvArrowRightReady)
+        {
+            cameraWidget->SetTexture(g_tvArrowRight, const_cast<char*>("TVArrow_Right"), true);
+            g_tvArrowRightReady = g_tvArrowRight.m_pTexture != nullptr;
+        }
 
-        // Arrow.png is a loose PNG in AML's config directory, not a mobile texdb entry.
+        // Arrow.png is a loose PNG in AML's config directory, not a texdb entry.
         if (!g_arrowPngReady && !g_arrowPngAttempted && aml && aml->GetConfigPath())
         {
             char path[512] = {};
@@ -396,7 +389,7 @@ namespace
         }
 
         if (oldLeft != g_tvArrowLeftReady || oldRight != g_tvArrowRightReady || oldCustom != g_arrowPngReady)
-            logger->Info("Arrow textures: TVArrow_Left=%d TVArrow_Right=%d Arrow.png=%d",
+            logger->Info("Arrow textures: TVArrow_Left=%d TVArrow_Right=%d Arrow=%d",
                 g_tvArrowLeftReady ? 1 : 0, g_tvArrowRightReady ? 1 : 0, g_arrowPngReady ? 1 : 0);
     }
 
@@ -435,15 +428,6 @@ namespace
         const CVector2D anchor = CWidget::m_vecTouchAnchor[touchIndex];
         return current.x > anchor.x + g_swipeDistance;
     }
-}
-
-// CreateAll registers the "mobile" texture database before constructing touch widgets.
-// Load native TVArrow textures only after that registration has completed.
-DECL_HOOK(int, CTouchInterface__CreateAll)
-{
-    const int result = CTouchInterface__CreateAll();
-    LoadArrowTextures();
-    return result;
 }
 
 // Track the camera widget's initial touch slot and its release event.
@@ -592,7 +576,7 @@ DECL_HOOK(void, CTouchInterface__DrawAll, bool enabled)
     if (!cameraWidget)
         return;
 
-    LoadArrowTextures();
+    LoadArrowTextures(cameraWidget);
 
     const CRect& bounds = cameraWidget->m_RectScreen;
     const float centerY = (bounds.top + bounds.bottom) * 0.5f;
@@ -660,10 +644,9 @@ ON_MOD_LOAD()
 
     HOOK(CTouchInterface__Update, CTouchInterface::Update);
     HOOK(CTouchInterface__DrawAll, CTouchInterface::DrawAll);
-    HOOK(CTouchInterface__CreateAll, CTouchInterface::CreateAll);
     HOOKSYM(CPad__GetLookLeft, aml->GetLibHandle("libGTASA.so"), "_ZN4CPad11GetLookLeftEb");
     HOOKSYM(CPad__GetLookRight, aml->GetLibHandle("libGTASA.so"), "_ZN4CPad12GetLookRightEb");
 
-    logger->Info("BetterCamera 1.1.5 loaded. VehicleScope=original-1.1.0-camera-toggle Invert=%d ModeSwipe=%d ArrowTexture=%d SAUtils=%d SwipeDistance=%.1f DelayHold=%d ArrowOffset=%.1f ArrowSize=%.1f ArrowOpacity=%d",
+    logger->Info("BetterCamera 1.1.6 loaded. VehicleScope=original-1.1.0-camera-toggle Invert=%d ModeSwipe=%d ArrowTexture=%d SAUtils=%d SwipeDistance=%.1f DelayHold=%d ArrowOffset=%.1f ArrowSize=%.1f ArrowOpacity=%d",
         g_invertSwipeCam ? 1 : 0, g_modeSwipe, g_arrowTexture, g_sautils ? 1 : 0, g_swipeDistance, g_delayHoldMs, g_arrowOffset, g_arrowSize, g_arrowOpacity);
 }
