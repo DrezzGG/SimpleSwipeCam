@@ -11,9 +11,11 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include <string>
 
-MYMODCFGNAME(net.drezz.bettercamera, BetterCamera, 1.1.0, Drezz, net.drezz.bettercamera)
+MYMOD(net.drezz.bettercamera, BetterCamera, 1.1.0, Drezz)
+Config* cfg = nullptr;
 
 BEGIN_DEPLIST()
 ADD_DEPENDENCY_VER(net.rusjj.aml, 1.2)
@@ -74,6 +76,174 @@ namespace
             logger->Print(LogP_Warn, "Unable to generate default BetterCamera config");
     }
 
+    bool ReadConfigValue(const char* key, char* out, size_t outSize)
+    {
+        if (!aml || !aml->GetConfigPath() || !key || !out || outSize == 0)
+            return false;
+
+        char path[512];
+        std::snprintf(path, sizeof(path), "%s/net.drezz.bettercamera.ini", aml->GetConfigPath());
+        char buffer[8192] = {};
+        const int length = aml->ReadFileToBuffer(path, buffer, sizeof(buffer) - 1);
+        if (length <= 0)
+            return false;
+
+        const std::string content(buffer, static_cast<size_t>(length));
+        bool inSection = false;
+        size_t lineStart = 0;
+        while (lineStart <= content.size())
+        {
+            const size_t lineEnd = content.find('\n', lineStart);
+            const size_t end = lineEnd == std::string::npos ? content.size() : lineEnd;
+            const std::string line = content.substr(lineStart, end - lineStart);
+            const size_t first = line.find_first_not_of(" \t\r");
+            if (first != std::string::npos)
+            {
+                const std::string trimmed = line.substr(first);
+                if (trimmed[0] == '[')
+                {
+                    inSection = trimmed == "[BetterCamera]";
+                }
+                else if (inSection && trimmed[0] != ';' && trimmed[0] != '#')
+                {
+                    const size_t equals = line.find('=', first);
+                    if (equals != std::string::npos)
+                    {
+                        std::string candidate = line.substr(first, equals - first);
+                        while (!candidate.empty() && (candidate.back() == ' ' || candidate.back() == '\t'))
+                            candidate.pop_back();
+
+                        if (candidate == key)
+                        {
+                            size_t valueStart = line.find_first_not_of(" \t", equals + 1);
+                            if (valueStart == std::string::npos)
+                                valueStart = line.size();
+                            size_t valueEnd = line.find_first_of(";#", valueStart);
+                            if (valueEnd == std::string::npos)
+                                valueEnd = line.size();
+                            while (valueEnd > valueStart && (line[valueEnd - 1] == ' ' || line[valueEnd - 1] == '\t'))
+                                --valueEnd;
+
+                            const std::string value = line.substr(valueStart, valueEnd - valueStart);
+                            std::strncpy(out, value.c_str(), outSize - 1);
+                            out[outSize - 1] = '\0';
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            if (lineEnd == std::string::npos)
+                break;
+            lineStart = lineEnd + 1;
+        }
+        return false;
+    }
+
+    void SaveConfigValue(const char* key, const char* value)
+    {
+        if (!aml || !aml->GetConfigPath() || !key || !value)
+            return;
+
+        char path[512];
+        std::snprintf(path, sizeof(path), "%s/net.drezz.bettercamera.ini", aml->GetConfigPath());
+        char buffer[8192] = {};
+        const int length = aml->ReadFileToBuffer(path, buffer, sizeof(buffer) - 1);
+        if (length <= 0)
+            return;
+
+        const std::string content(buffer, static_cast<size_t>(length));
+        std::string updated;
+        updated.reserve(content.size() + 64);
+        bool inSection = false;
+        bool sectionFound = false;
+        bool keyFound = false;
+        size_t lineStart = 0;
+
+        while (lineStart <= content.size())
+        {
+            const size_t lineEnd = content.find('\n', lineStart);
+            const bool hasNewline = lineEnd != std::string::npos;
+            const size_t end = hasNewline ? lineEnd : content.size();
+            std::string line = content.substr(lineStart, end - lineStart);
+            const size_t first = line.find_first_not_of(" \t\r");
+
+            if (first != std::string::npos && line[first] == '[')
+            {
+                const bool nextIsTarget = line.substr(first) == "[BetterCamera]";
+                if (inSection && !keyFound && !nextIsTarget)
+                {
+                    if (!updated.empty() && updated.back() != '\n')
+                        updated.push_back('\n');
+                    updated += std::string(key) + " = " + value + "\n";
+                    keyFound = true;
+                }
+                inSection = nextIsTarget;
+                sectionFound = sectionFound || nextIsTarget;
+            }
+            else if (inSection && first != std::string::npos && line[first] != ';' && line[first] != '#')
+            {
+                const size_t equals = line.find('=', first);
+                if (equals != std::string::npos)
+                {
+                    std::string candidate = line.substr(first, equals - first);
+                    while (!candidate.empty() && (candidate.back() == ' ' || candidate.back() == '\t'))
+                        candidate.pop_back();
+
+                    if (candidate == key)
+                    {
+                        size_t valueStart = line.find_first_not_of(" \t", equals + 1);
+                        if (valueStart == std::string::npos)
+                            valueStart = line.size();
+                        const size_t comment = line.find_first_of(";#", valueStart);
+                        const std::string suffix = comment == std::string::npos
+                            ? std::string()
+                            : std::string(" ") + line.substr(comment);
+                        line = line.substr(0, valueStart) + value + suffix;
+                        keyFound = true;
+                    }
+                }
+            }
+
+            updated += line;
+            if (hasNewline)
+                updated.push_back('\n');
+
+            if (!hasNewline)
+                break;
+            lineStart = lineEnd + 1;
+        }
+
+        if (inSection && !keyFound)
+        {
+            if (!updated.empty() && updated.back() != '\n')
+                updated.push_back('\n');
+            updated += std::string(key) + " = " + value + "\n";
+            keyFound = true;
+        }
+
+        if (sectionFound && keyFound && updated != content &&
+            aml->WriteBufferToFile(path, updated.data(), updated.size()))
+            logger->Info("Config setting saved: %s=%s", key, value);
+    }
+
+    int ReadConfigInt(const char* key, int defaultValue)
+    {
+        char value[128] = {};
+        return ReadConfigValue(key, value, sizeof(value)) ? std::atoi(value) : defaultValue;
+    }
+
+    float ReadConfigFloat(const char* key, float defaultValue)
+    {
+        char value[128] = {};
+        return ReadConfigValue(key, value, sizeof(value)) ? static_cast<float>(std::atof(value)) : defaultValue;
+    }
+
+    bool ReadConfigBool(const char* key, bool defaultValue)
+    {
+        return ReadConfigInt(key, defaultValue ? 1 : 0) != 0;
+    }
+
     ISAUtils* g_sautils = nullptr;
     bool g_invertSwipeCam = false;
     int g_modeSwipe = 1;
@@ -120,21 +290,22 @@ namespace
 
     void SaveIntConfig(const char* key, int value)
     {
-        ConfigEntry* entry = cfg->Bind(key, value, "BetterCamera");
-        if (entry) { entry->SetInt(value); cfg->Save(); delete entry; }
+        char buffer[32];
+        std::snprintf(buffer, sizeof(buffer), "%d", value);
+        SaveConfigValue(key, buffer);
     }
 
     void SaveFloatConfig(const char* key, float value)
     {
-        ConfigEntry* entry = cfg->Bind(key, value, "BetterCamera");
-        if (entry) { entry->SetFloat(value); cfg->Save(); delete entry; }
+        char buffer[32];
+        std::snprintf(buffer, sizeof(buffer), "%g", static_cast<double>(value));
+        SaveConfigValue(key, buffer);
     }
 
     void OnInvertChanged(int, int value, void*)
     {
         g_invertSwipeCam = value != 0;
-        ConfigEntry* entry = cfg->Bind("Invert Swipe Cam", false, "BetterCamera");
-        if (entry) { entry->SetBool(g_invertSwipeCam); cfg->Save(); delete entry; }
+        SaveIntConfig("Invert Swipe Cam", g_invertSwipeCam ? 1 : 0);
     }
 
     void OnModeSwipeChanged(int, int value, void*)
@@ -223,7 +394,7 @@ namespace
     void DrawCustomArrow(bool flipHorizontal, float x, float centerY, float size, const CRGBA& color)
     {
         const float halfSize = size * 0.5f;
-        const CRect rect(x, centerY + halfSize, x + size, centerY - halfSize);
+        const CRect rect(x, centerY - halfSize, x + size, centerY + halfSize);
         if (flipHorizontal)
         {
             // Arrow.png points right. Reverse its U coordinates for the left indicator.
@@ -463,14 +634,14 @@ ON_MOD_LOAD()
 {
     logger->SetTag("BetterCamera");
     EnsureDefaultConfigFile();
-    g_invertSwipeCam = cfg->GetBool("Invert Swipe Cam", false, "BetterCamera");
-    g_modeSwipe = cfg->GetInt("Mode Swipe", 1, "BetterCamera") != 0 ? 1 : 0;
-    g_swipeDistance = cfg->GetFloat("Swipe Distance", 60.0f, "BetterCamera");
-    g_arrowOffset = cfg->GetFloat("Arrow Offset", 30.0f, "BetterCamera");
-    g_arrowSize = cfg->GetFloat("Arrow Size", 55.0f, "BetterCamera");
-    g_arrowOpacity = cfg->GetInt("Arrow Opacity", 100, "BetterCamera");
-    g_delayHoldMs = cfg->GetInt("Delay Hold", 0, "BetterCamera");
-    g_arrowTexture = cfg->GetInt("Arrow Texture", 0, "BetterCamera") == 1 ? 1 : 0;
+    g_invertSwipeCam = ReadConfigBool("Invert Swipe Cam", false);
+    g_modeSwipe = ReadConfigInt("Mode Swipe", 1) != 0 ? 1 : 0;
+    g_swipeDistance = ReadConfigFloat("Swipe Distance", 60.0f);
+    g_arrowOffset = ReadConfigFloat("Arrow Offset", 30.0f);
+    g_arrowSize = ReadConfigFloat("Arrow Size", 55.0f);
+    g_arrowOpacity = ReadConfigInt("Arrow Opacity", 100);
+    g_delayHoldMs = ReadConfigInt("Delay Hold", 0);
+    g_arrowTexture = ReadConfigInt("Arrow Texture", 0) == 1 ? 1 : 0;
     if (g_swipeDistance < 1.0f) g_swipeDistance = 1.0f;
     if (g_swipeDistance > 200.0f) g_swipeDistance = 200.0f;
     if (g_arrowOffset < 0.0f) g_arrowOffset = 0.0f;
